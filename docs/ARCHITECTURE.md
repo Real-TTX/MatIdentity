@@ -112,7 +112,7 @@ way Entra ID writes it: `"Replace"`, `"False"`), no bulk, no sorting, no ETags. 
 app as `type`. MatIdentity's key (`X-Api-Key` or bearer) reads and writes everything (`X-Mat-Actor: <sub>` names the person who acted, for the activity list); the key of a
 binding of **`people.scim`** (a key capability MatIdentity provides; MatPlatform's generic handler) only reads, and only the people who may use that app with their values
 there. The last active administrator can be neither disabled, demoted nor deleted. What SCIM has no word for is `POST /api/v1/people/{subject}/actions/{action}`
-(`invite`, `resetPassword`, `signOut`, `unlock`, `resetSecondStep`), and `GET /api/v1/clients` answers each app with its role mode, *open to everyone*, roles,
+(`invite`, `resetPassword`, `signOut`, `unlock`, `resetSecondStep`, `confirmEmail`: an administrator vouches for the address, so the apps get `email_verified: true`; SCIM shows it as `emails[].verified`), and `GET /api/v1/clients` answers each app with its role mode, *open to everyone*, roles,
 permissions and quotas (what a shell draws its forms from).
 
 ## The second step

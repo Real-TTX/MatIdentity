@@ -432,6 +432,31 @@ public sealed class PeopleAccessTests
     }
 
     [Fact]
+    public async Task An_administrator_confirms_an_address_the_person_cannot_confirm_by_mail()
+    {
+        // The owner whose account a broker made at its first start (or a MatIdentity without a mail server) never gets the link: a strict app refuses them.
+        var person = await CreatePersonAsync("people-olga");
+        Assert.Equal(HttpStatusCode.Conflict, (await _site.Api().PostAsync($"/api/v1/people/{person.Subject}/actions/confirmEmail", null)).StatusCode);
+
+        var scim = await ScimAsync(HttpMethod.Patch, "/scim/v2/Users/" + person.Subject, new { Operations = new object[] { new { op = "replace", path = "emails", value = "olga@example.com" } } });
+        Assert.False(scim.GetProperty("emails")[0].GetProperty("verified").GetBoolean());
+
+        var confirm = await _site.Api().PostAsync($"/api/v1/people/{person.Subject}/actions/confirmEmail", null);
+        Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
+        Assert.Contains("olga@example.com", JsonDocument.Parse(await confirm.Content.ReadAsStringAsync()).RootElement.GetProperty("message").GetString());
+        Assert.True((await ScimAsync(HttpMethod.Get, "/scim/v2/Users/" + person.Subject)).GetProperty("emails")[0].GetProperty("verified").GetBoolean());
+        using (var scope = _site.Services.CreateScope())
+        {
+            Assert.True((await scope.ServiceProvider.GetRequiredService<UserService>().GetBySubjectAsync(person.Subject))!.EmailVerified);
+        }
+
+        // A new address is unconfirmed again.
+        var changed = await ScimAsync(HttpMethod.Patch, "/scim/v2/Users/" + person.Subject, new { Operations = new object[] { new { op = "replace", path = "emails", value = "olga@example.net" } } });
+        Assert.False(changed.GetProperty("emails")[0].GetProperty("verified").GetBoolean());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _site.CreateClient().PostAsync($"/api/v1/people/{person.Subject}/actions/confirmEmail", null)).StatusCode);
+    }
+
+    [Fact]
     public async Task Signed_out_everywhere_ends_the_renewal_of_every_app()
     {
         // OpenIddict keeps the type of a token as its URN: the revoker once looked for "refresh_token" and revoked nothing.

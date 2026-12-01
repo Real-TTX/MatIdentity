@@ -33,7 +33,7 @@ namespace MatIdentity.Web.Infrastructure;
 ///                                            200 { client, clientSecret?, ..., branding? }: the secret only when it was made now (a new app, or renewSecret: true)
 /// GET answers branding as { name, accent, hideIdentity, hasLogo, hasBackground, logoContentType, backgroundContentType, logoUrl, backgroundUrl } (never the data), or null.
 /// DELETE /api/v1/clients/{clientId}?managedBy=mattiverse   204, 404, or 409 when the app carries another mark
-/// POST   /api/v1/people/{subject}/actions/{action}          what SCIM has no word for: invite, resetPassword, signOut, unlock, resetSecondStep
+/// POST   /api/v1/people/{subject}/actions/{action}          what SCIM has no word for: invite, resetPassword, signOut, unlock, resetSecondStep, confirmEmail
 ///                                            200 { ok, message }, 404 for an unknown person or action, 409 when it cannot run now
 /// </code>
 /// </summary>
@@ -338,7 +338,11 @@ public static class ClientApiEndpoints
         }
     }
 
-    /// <summary><c>invite</c>, <c>resetPassword</c>, <c>signOut</c>, <c>unlock</c> or <c>resetSecondStep</c> for the person with the subject <paramref name="subject"/>.</summary>
+    /// <summary>
+    /// <c>invite</c>, <c>resetPassword</c>, <c>signOut</c>, <c>unlock</c>, <c>resetSecondStep</c> or <c>confirmEmail</c> for the person with the subject <paramref name="subject"/>.
+    /// <c>confirmEmail</c>: an administrator vouches for the address (the apps get <c>email_verified: true</c>), for a person who cannot follow the link of a mail:
+    /// the owner whose account a broker made at its first start, a MatIdentity without a mail server. A strict app (Vaultwarden) lets in only a confirmed address.
+    /// </summary>
     private static async Task<IResult> PersonActionAsync(
         string subject,
         string action,
@@ -383,6 +387,7 @@ public static class ClientApiEndpoints
             "signOut" => (true, $"Signed out everywhere ({await sessions.InvalidateAllAsync(user.Id, ct: ct)} sessions, {await revoker.RevokeForSubjectAsync(user.Subject, ct)} app sign-ins)."),
             "unlock" => await UnlockAsync(auth, user, ct),
             "resetSecondStep" => await ResetSecondStepAsync(twoFactor, passkeys, user, ct),
+            "confirmEmail" => await ConfirmEmailAsync(users, user, ct),
             _ => null,
         };
 
@@ -398,6 +403,7 @@ public static class ClientApiEndpoints
                 "invite" => ActivityKind.InvitationSent,
                 "resetPassword" => ActivityKind.PasswordResetSent,
                 "resetSecondStep" => ActivityKind.SecondStepReset,
+                "confirmEmail" => ActivityKind.EmailVerified,
                 _ => ActivityKind.PersonChanged,
             };
             await activity.WriteAsync(kind, username: actor, ipAddress: ip, detail: $"{user.Username}: {action} (API)", ct: ct);
@@ -409,6 +415,21 @@ public static class ClientApiEndpoints
         {
             await auth.ClearFailuresAsync(user.Id, ct);
             return (true, $"{user.DisplayName} can sign in again.");
+        }
+
+        static async Task<(bool, string)> ConfirmEmailAsync(UserService users, User user, CancellationToken ct)
+        {
+            if (string.IsNullOrEmpty(user.Email))
+            {
+                return (false, "The person has no e-mail address.");
+            }
+
+            if (!user.EmailVerified)
+            {
+                await users.SetEmailVerifiedAsync(user.Id, ct);
+            }
+
+            return (true, $"{user.Email} counts as confirmed.");
         }
 
         static async Task<(bool, string)> ResetSecondStepAsync(TwoFactorService twoFactor, PasskeyService passkeys, User user, CancellationToken ct)
