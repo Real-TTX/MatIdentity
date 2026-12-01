@@ -509,7 +509,8 @@ public static partial class ScimEndpoints
 
         if (!string.IsNullOrEmpty(user.Email))
         {
-            resource["emails"] = new JsonArray(new JsonObject { ["value"] = user.Email, ["type"] = "work", ["primary"] = true });
+            // verified: whether the person proved the address (the claim email_verified); a broker shows it, and offers confirmEmail where it is false.
+            resource["emails"] = new JsonArray(new JsonObject { ["value"] = user.Email, ["type"] = "work", ["primary"] = true, ["verified"] = user.EmailVerified });
         }
 
         var clients = caller.Full ? await permissions.ClientIdsAsync(ct) : [caller.ClientId!];
