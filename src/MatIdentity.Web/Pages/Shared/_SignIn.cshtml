@@ -18,7 +18,7 @@
 else
 {
 <!DOCTYPE html>
-<html lang="en" data-app="brand" @(theme is "light" or "dark" ? Html.Raw($"data-theme=\"{theme}\"") : null)>
+<html lang="en" data-app="brand" data-look="airy" @(theme is "light" or "dark" ? Html.Raw($"data-theme=\"{theme}\"") : null)>
 <partial name="_BrandHead" model="brand" />
 <body>
     <a class="mat-skip" href="#main">Skip to the content</a>

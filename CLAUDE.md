@@ -15,7 +15,7 @@ Stack (the same as Mattiverse): ASP.NET Core on **.NET 10**, C#, **Razor Pages**
 plain JavaScript (no build step), Docker-first, runs as the unprivileged user `app`. Web port **2300**.
 
 The look and the controls are **MatUi**, the toolkit of [MatDesign](https://github.com/Real-TTX/MatDesign) (port 8060): the pages are built from its classes and follow its
-rulebook. The accent is `#a21a50` (registered in MatDesign's `AppRegistry`; `#9d174d` failed AA in dark mode). Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing the design.
+rulebook. The accent is `#a21a50` (registered in MatDesign's `AppRegistry`; `#9d174d` failed AA in dark mode). The look is `airy` (`data-look` on `<html>` in every layout, MatDesign rule COLOR-12). Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing the design.
 
 ## Build / run / test
 
