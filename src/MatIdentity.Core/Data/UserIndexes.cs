@@ -4,7 +4,7 @@ namespace MatIdentity.Core.Data;
 
 /// <summary>
 /// The two indexes that keep the user name and the e-mail address unique without regard to case (<c>lower(...)</c>, among the rows that are not deleted). EF Core cannot
-/// describe an index on an expression, so they live here: the migration <c>LoginEmailAndMfa</c> makes them, and <see cref="EnsureAsync"/> makes them again at every
+/// describe an index on an expression, so they live here: the migration <c>LoginEmailNormalize</c> makes them, and <see cref="EnsureAsync"/> makes them again at every
 /// start, because EF Core rebuilds a SQLite table for some changes of a column and then knows only the indexes of its model.
 /// </summary>
 public static class UserIndexes

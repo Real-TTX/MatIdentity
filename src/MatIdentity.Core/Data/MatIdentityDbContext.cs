@@ -60,7 +60,7 @@ public class MatIdentityDbContext : DbContext
             e.Property(x => x.Role).HasConversion<int>();
             e.HasIndex(x => x.Subject).IsUnique();
             // The user name and the e-mail address are unique without regard to case, among the rows that are not deleted: two indexes on lower(...) that EF Core
-            // cannot describe, so they are SQL of their own (UserIndexes, made by the migration LoginEmailAndMfa and checked at every start).
+            // cannot describe, so they are SQL of their own (UserIndexes, made by the migration LoginEmailNormalize and checked at every start).
             e.HasQueryFilter(x => x.UpdateState != UpdateState.Deleted);
         });
 

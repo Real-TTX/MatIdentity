@@ -24,14 +24,7 @@ namespace MatIdentity.Core.Data.Migrations
                 oldType: "TEXT",
                 oldMaxLength: 128);
 
-            // The accounts of before into the rules (the user name optional and without "@", both unique without regard to case), then the indexes on lower(...).
-            foreach (var statement in UserIndexes.Normalize)
-            {
-                migrationBuilder.Sql(statement);
-            }
-
-            migrationBuilder.Sql(UserIndexes.CreateUsername);
-            migrationBuilder.Sql(UserIndexes.CreateEmail);
+            // The data and the indexes on lower(...) follow in LoginEmailNormalize: EF Core rebuilds the table User for the nullable column only at the end of this migration.
 
             migrationBuilder.AddColumn<bool>(
                 name: "IsSecurityKey",
