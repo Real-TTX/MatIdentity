@@ -49,8 +49,8 @@
         <input type="hidden" asp-for="ReturnUrl" />
         <partial name="_ValidationSummary" />
 
-        <mat-field label="Username or e-mail" asp-for="Input.Username">
-            <input asp-for="Input.Username" class="mat-input" autocomplete="username" autofocus required data-msg-required="Please enter your username or e-mail." />
+        <mat-field label="@Model.LoginLabel" asp-for="Input.Username">
+            <input asp-for="Input.Username" class="mat-input" autocomplete="username" inputmode="email" autofocus required data-msg-required="Please enter your @Model.LoginLabel.ToLowerInvariant()." />
         </mat-field>
 
         <mat-field label="Password" asp-for="Input.Password">

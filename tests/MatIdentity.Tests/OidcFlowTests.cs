@@ -65,11 +65,16 @@ public sealed class OidcFlowTests
         Assert.False(string.IsNullOrEmpty(tokens.GetProperty("refresh_token").GetString()));
 
         var identity = Claims(tokens.GetProperty("id_token").GetString()!);
-        Assert.Equal(DevAccount.Username, identity.GetProperty("preferred_username").GetString());
+        // The development account signs in with its e-mail address and has no user name: no preferred_username.
+        Assert.False(identity.TryGetProperty("preferred_username", out _));
         Assert.Equal("admin", identity.GetProperty("role").GetString());
-        Assert.Equal(DevAccount.Username, identity.GetProperty("email").GetString());
-        // Nobody confirmed the address of the development account (yet).
-        Assert.False(identity.GetProperty("email_verified").GetBoolean());
+        Assert.Equal(DevAccount.Email, identity.GetProperty("email").GetString());
+        // The seed confirmed the address of the development account.
+        Assert.True(identity.GetProperty("email_verified").GetBoolean());
+
+        // The address is in the access token too (an API with a bearer token links people by it).
+        var access = Claims(tokens.GetProperty("access_token").GetString()!);
+        Assert.Equal(DevAccount.Email, access.GetProperty("email").GetString());
 
         // The user info answers the access token.
         var api = _site.CreateClient();

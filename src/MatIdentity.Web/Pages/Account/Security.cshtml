@@ -19,16 +19,40 @@
     <div class="mat-alert mat-alert--danger" role="alert"><icon name="x-circle" /><div class="mat-alert__body">@Model.ErrorMessage</div></div>
 }
 
+@if (Model.Required && !Model.HasSecondStep)
+{
+    <div class="mat-alert mat-alert--warning" role="status"><icon name="shield" /><div class="mat-alert__body"><strong>A second step is required.</strong> Before you go on, set up an authenticator app, a security key or a passkey: then a stolen password is not enough to sign in as you.</div></div>
+}
+else if (Model.HasSecondStep && Model.LocalReturnUrl is { } next && Model.NewRecoveryCodes is null)
+{
+    <div class="mat-alert mat-alert--success" role="status"><icon name="check-circle" /><div class="mat-alert__body">Your second step is set up.</div>
+        <a class="mat-btn mat-btn--primary mat-btn--sm" href="@next"><icon name="arrow-right" /><span>Continue</span></a>
+    </div>
+}
+
+@* The recovery codes of a first key, shown once (matidentity.js fills it from the answer of the registration). *@
+<div class="mat-card" data-passkey-codes hidden>
+    <div class="mat-card__head"><icon name="key" /><span class="mat-card__title">Your recovery codes</span></div>
+    <div class="mat-card__body mat-stack">
+        <div class="mat-alert mat-alert--warning" role="alert"><icon name="alert" /><div class="mat-alert__body"><strong>Shown only now.</strong> Keep them where you keep passwords. Each one signs you in once when your key or phone is gone.</div></div>
+        <pre class="mat-code mi-codes" id="first-recovery-codes" data-passkey-codes-list></pre>
+        <div class="mat-btn-row mat-btn-row--plain">
+            <button type="button" class="mat-btn mat-btn--primary" data-copy="#first-recovery-codes"><icon name="copy" /><span>Copy the codes</span></button>
+            <a class="mat-btn mat-btn--secondary" href="@(Model.LocalReturnUrl ?? Model.SelfUrl)"><icon name="check" /><span>Done</span></a>
+        </div>
+    </div>
+</div>
+
 @if (Model.NewRecoveryCodes is not null)
 {
     <div class="mat-card">
         <div class="mat-card__head"><icon name="key" /><span class="mat-card__title">Your recovery codes</span></div>
         <div class="mat-card__body mat-stack">
-            <div class="mat-alert mat-alert--warning" role="alert"><icon name="alert" /><div class="mat-alert__body"><strong>Shown only now.</strong> Keep them where you keep passwords. Each one signs you in once when your phone is gone.</div></div>
+            <div class="mat-alert mat-alert--warning" role="alert"><icon name="alert" /><div class="mat-alert__body"><strong>Shown only now.</strong> Keep them where you keep passwords. Each one signs you in once when your phone or key is gone.</div></div>
             <pre class="mat-code mi-codes" id="recovery-codes">@string.Join("\n", Model.NewRecoveryCodes)</pre>
             <div class="mat-btn-row mat-btn-row--plain">
                 <button type="button" class="mat-btn mat-btn--primary" data-copy="#recovery-codes"><icon name="copy" /><span>Copy the codes</span></button>
-                <a class="mat-btn mat-btn--secondary" href="@Model.SelfUrl"><icon name="check" /><span>Done</span></a>
+                <a class="mat-btn mat-btn--secondary" href="@(Model.LocalReturnUrl ?? Model.SelfUrl)"><icon name="check" /><span>Done</span></a>
             </div>
         </div>
     </div>
@@ -40,15 +64,14 @@ else
         <div class="mat-card__body mat-stack">
             @if (Model.Me.TotpEnabled)
             {
-                <p><span class="mat-pill mat-pill--ok">On</span> After your password, @Model.SignInName asks for the code of your app. @Model.RecoveryCodesLeft recovery codes are left.</p>
+                <p><span class="mat-pill mat-pill--ok">On</span> After your password, @Model.SignInName asks for the code of your app.</p>
                 <form method="post" class="mat-form" novalidate>
-                    <mat-field label="Your password" for-id="sec-password" hint="To turn the app off or to make new recovery codes.">
+                    <mat-field label="Your password" for-id="sec-password" hint="To turn the app off.">
                         <input type="password" id="sec-password" name="password" class="mat-input" autocomplete="current-password" required data-msg-required="Please enter your password." />
                     </mat-field>
                     <div class="mat-btn-row">
-                        <button type="submit" class="mat-btn mat-btn--secondary" asp-page-handler="RenewCodes" asp-route-brand="@Model.BrandId"><icon name="refresh" /><span>New recovery codes</span></button>
                         <span class="mat-btn-row__spacer"></span>
-                        <button type="submit" class="mat-btn mat-btn--danger mat-btn--end" asp-page-handler="Disable" asp-route-brand="@Model.BrandId" data-confirm="Turn the authenticator app off? Your password alone then signs you in, unless you have a passkey." data-confirm-ok="Turn off" data-confirm-danger><icon name="x" /><span>Turn off</span></button>
+                        <button type="submit" class="mat-btn mat-btn--danger mat-btn--end" asp-page-handler="Disable" asp-route-brand="@Model.BrandId" data-confirm="Turn the authenticator app off? Your password alone then signs you in, unless you have a security key or a passkey." data-confirm-ok="Turn off" data-confirm-danger><icon name="x" /><span>Turn off</span></button>
                     </div>
                 </form>
             }
@@ -58,6 +81,8 @@ else
                 <div class="mi-qr"><img src="@Model.SetupQr" alt="QR code for your authenticator app" width="240" height="240" /></div>
                 <p class="mat-hint">Cannot scan? Type this key into the app: <span class="mat-mono">@MatIdentity.Web.Pages.Account.SecurityModel.Grouped(Model.SetupSecret)</span></p>
                 <form method="post" asp-page-handler="Confirm" asp-route-brand="@Model.BrandId" class="mat-form" novalidate>
+                    <input type="hidden" asp-for="Required" />
+                    <input type="hidden" asp-for="ReturnUrl" />
                     <mat-field label="Code from the app" for-id="sec-code">
                         <input id="sec-code" name="code" class="mat-input mat-mono" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9 ]{6,7}" required autofocus data-msg-required="Please enter the code." data-msg-pattern="Six digits." />
                     </mat-field>
@@ -69,8 +94,10 @@ else
             }
             else
             {
-                <p class="mat-muted">Optional. With an app on your phone a stolen password is not enough to sign in as you.</p>
+                <p class="mat-muted">A code from an app on your phone after your password: a stolen password is not enough to sign in as you.</p>
                 <form method="post" asp-page-handler="Begin" asp-route-brand="@Model.BrandId">
+                    <input type="hidden" asp-for="Required" />
+                    <input type="hidden" asp-for="ReturnUrl" />
                     <button type="submit" class="mat-btn mat-btn--primary"><icon name="plus" /><span>Set up an authenticator app</span></button>
                 </form>
             }
@@ -78,45 +105,61 @@ else
     </div>
 
     <div class="mat-card">
-        <div class="mat-card__head"><icon name="key" /><span class="mat-card__title">Passkeys</span></div>
+        <div class="mat-card__head"><icon name="lock" /><span class="mat-card__title">Security keys</span></div>
         <div class="mat-card__body mat-stack">
-            <p class="mat-muted">Sign in with your fingerprint, your face or your device PIN instead of a password. A passkey also counts as the second step after your password.</p>
-            @if (Model.Passkeys.Count > 0)
-            {
-                <div class="mat-table-wrap">
-                    <table class="mat-table">
-                        <caption class="mat-sr-only">Your passkeys</caption>
-                        <thead><tr><th scope="col">Name</th><th scope="col" class="mat-hide-sm">Added</th><th scope="col">Last used</th><th scope="col"><span class="mat-sr-only">Actions</span></th></tr></thead>
-                        <tbody>
-                            @foreach (var p in Model.Passkeys)
-                            {
-                                <tr>
-                                    <td data-label="Name"><span class="mat-table__name">@p.Name</span></td>
-                                    <td data-label="Added" class="mat-hide-sm mat-nowrap">@Format.DateTimeLocal(p.CreateDate)</td>
-                                    <td data-label="Last used" class="mat-nowrap">@(p.LastUsedAt is { } used ? Format.Ago(used) : "never")</td>
-                                    <td class="mat-table__cell-actions">
-                                        <div class="mat-table__actions">
-                                            <form method="post" asp-page-handler="DeletePasskey" asp-route-brand="@Model.BrandId" data-confirm="Remove the passkey @p.Name? Delete it on the device too." data-confirm-ok="Remove" data-confirm-danger>
-                                                <input type="hidden" name="id" value="@p.Id" />
-                                                <button type="submit" class="mat-btn mat-btn--danger mat-btn--icon mat-btn--sm" aria-label="Remove @p.Name" data-tip="Remove"><icon name="trash" /></button>
-                                            </form>
-                                        </div>
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            }
-            <div class="mat-form" data-passkey-register>
-                <mat-field label="Name of the new passkey" for-id="passkey-name" hint="So you know which device it is.">
-                    <input id="passkey-name" class="mat-input" maxlength="100" placeholder="Laptop" />
+            <p class="mat-muted">A key you plug in or hold to your phone (a YubiKey, any FIDO2 or U2F key) as the second step after your password. It needs no PIN and takes no place on the key.</p>
+            <partial name="_KeyList" model="@(new MatIdentity.Web.Pages.Account.KeyListModel(Model.SecurityKeys.ToList(), "Your security keys", Model.BrandId))" />
+            <div class="mat-form" data-passkey-register="security-key">
+                <mat-field label="Name of the new key" for-id="key-name" hint="So you know which key it is.">
+                    <input id="key-name" class="mat-input" maxlength="100" placeholder="YubiKey" data-passkey-name />
                 </mat-field>
                 <div class="mat-alert mat-alert--danger" role="alert" data-passkey-error hidden><icon name="x-circle" /><div class="mat-alert__body"></div></div>
                 <div class="mat-btn-row mat-btn-row--plain">
-                    <button type="button" class="mat-btn mat-btn--primary" data-passkey-add><icon name="plus" /><span>Add a passkey</span></button>
+                    <button type="button" class="mat-btn @(Model.HasSecondStep ? "mat-btn--secondary" : "mat-btn--primary")" data-passkey-add><icon name="plus" /><span>Add a security key</span></button>
                 </div>
             </div>
         </div>
     </div>
+
+    <div class="mat-card">
+        <div class="mat-card__head"><icon name="key" /><span class="mat-card__title">Passkeys</span></div>
+        <div class="mat-card__body mat-stack">
+            <p class="mat-muted">Sign in with your fingerprint, your face or your device PIN instead of a password. A passkey also counts as the second step after your password.</p>
+            <partial name="_KeyList" model="@(new MatIdentity.Web.Pages.Account.KeyListModel(Model.OnlyPasskeys.ToList(), "Your passkeys", Model.BrandId))" />
+            <div class="mat-form" data-passkey-register="passkey">
+                <mat-field label="Name of the new passkey" for-id="passkey-name" hint="So you know which device it is.">
+                    <input id="passkey-name" class="mat-input" maxlength="100" placeholder="Laptop" data-passkey-name />
+                </mat-field>
+                <div class="mat-alert mat-alert--danger" role="alert" data-passkey-error hidden><icon name="x-circle" /><div class="mat-alert__body"></div></div>
+                <div class="mat-btn-row mat-btn-row--plain">
+                    <button type="button" class="mat-btn mat-btn--secondary" data-passkey-add><icon name="plus" /><span>Add a passkey</span></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (Model.HasSecondStep)
+    {
+        <div class="mat-card">
+            <div class="mat-card__head"><icon name="refresh" /><span class="mat-card__title">Recovery codes</span></div>
+            <div class="mat-card__body mat-stack">
+                @if (Model.RecoveryCodesLeft == 0)
+                {
+                    <div class="mat-alert mat-alert--warning" role="status"><icon name="alert" /><div class="mat-alert__body">You have no recovery codes left. Make new ones: they sign you in when your phone or key is gone.</div></div>
+                }
+                else
+                {
+                    <p>@Model.RecoveryCodesLeft recovery codes are left. Each one signs you in once instead of the second step.</p>
+                }
+                <form method="post" asp-page-handler="RenewCodes" asp-route-brand="@Model.BrandId" class="mat-form" novalidate>
+                    <mat-field label="Your password" for-id="codes-password" hint="New codes replace the old ones.">
+                        <input type="password" id="codes-password" name="password" class="mat-input" autocomplete="current-password" required data-msg-required="Please enter your password." />
+                    </mat-field>
+                    <div class="mat-btn-row mat-btn-row--plain">
+                        <button type="submit" class="mat-btn mat-btn--secondary"><icon name="refresh" /><span>New recovery codes</span></button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    }
 }

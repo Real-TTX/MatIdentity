@@ -31,7 +31,7 @@ public sealed class ExportTests
         using var doc = JsonDocument.Parse(text);
         Assert.Equal("matidentity-configuration", doc.RootElement.GetProperty("format").GetString());
         Assert.Contains(doc.RootElement.GetProperty("apps").EnumerateArray(), a => a.GetProperty("clientId").GetString() == "matexport");
-        Assert.Contains(doc.RootElement.GetProperty("people").EnumerateArray(), p => p.GetProperty("username").GetString() == "admin@example.com");
+        Assert.Contains(doc.RootElement.GetProperty("people").EnumerateArray(), p => p.GetProperty("email").GetString() == "admin@example.com");
 
         Assert.DoesNotContain(secret, text);
         Assert.DoesNotContain("pbkdf2", text);

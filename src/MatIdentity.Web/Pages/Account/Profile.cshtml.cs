@@ -47,9 +47,16 @@ public class ProfileModel : PageModel
     [BindProperty(SupportsGet = true)]
     public string? ReturnUrl { get; set; }
 
-    public string Username { get; private set; } = string.Empty;
+    /// <summary>The user name, or null (the person signs in with the e-mail address).</summary>
+    public string? Username { get; private set; }
     public string DisplayName { get; private set; } = string.Empty;
     public string? Email { get; private set; }
+
+    /// <summary>Why the address was not added, or null.</summary>
+    public string? ErrorMessage { get; private set; }
+
+    /// <summary>Where the person was going, when it is an address of this site (for "Later").</summary>
+    public string? LocalReturnUrl => !string.IsNullOrEmpty(ReturnUrl) && Url.IsLocalUrl(ReturnUrl) ? ReturnUrl : null;
 
     public bool EmailVerified { get; private set; }
 
@@ -166,6 +173,32 @@ public class ProfileModel : PageModel
         await _revoker.RevokeForSubjectAsync(user.Subject, HttpContext.RequestAborted);
         StatusMessage = count == 1 ? "Signed out on 1 other device." : $"Signed out on {count} other devices.";
         return RedirectToPage(new { tab = "sessions", brand = BrandId });
+    }
+
+    /// <summary>
+    /// An account without an e-mail address (made before it was required) gets one from its owner: unconfirmed, with a link to it when mail works. The sign-in
+    /// sends such a person here once (<see cref="ReturnUrl"/> is where they were going).
+    /// </summary>
+    public async Task<IActionResult> OnPostAddEmailAsync(string? email)
+    {
+        if (!await LoadAsync())
+        {
+            return Forbid();
+        }
+
+        var me = (await _userService.GetAsync(User.GetUserId()!.Value, HttpContext.RequestAborted))!;
+        if ((await _userService.AddMissingEmailAsync(me.Id, email, HttpContext.RequestAborted)).Values.FirstOrDefault() is { } problem)
+        {
+            ModelState.AddModelError("email", problem);
+            ErrorMessage = problem;
+            return Page();
+        }
+
+        me = (await _userService.GetAsync(me.Id, HttpContext.RequestAborted))!;
+        var sent = await _mail.IsAvailableAsync(HttpContext.RequestAborted)
+                   && await _accounts.SendVerificationAsync(me, await Support.Authority.GetAsync(HttpContext, _config, _configuration), ct: HttpContext.RequestAborted);
+        StatusMessage = sent ? $"Saved. A link is on its way to {me.Email}: follow it to confirm the address." : "Saved.";
+        return !string.IsNullOrEmpty(ReturnUrl) && Url.IsLocalUrl(ReturnUrl) ? LocalRedirect(ReturnUrl) : RedirectToPage(new { brand = BrandId });
     }
 
     /// <summary>A link to the address of the account; following it confirms the address.</summary>

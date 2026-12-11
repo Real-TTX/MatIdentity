@@ -54,20 +54,22 @@
   }
   var supported = !!(window.PublicKeyCredential && navigator.credentials);
 
-  // Adding a passkey to the account: <div data-passkey-register> with an input #passkey-name and a [data-passkey-add] button.
+  // Adding a passkey or a security key to the account: <div data-passkey-register="passkey|security-key"> with an input [data-passkey-name] and a
+  // [data-passkey-add] button. The first second step of a person brings the recovery codes: shown once in [data-passkey-codes].
   $$('[data-passkey-register]').forEach(function (root) {
     var button = root.querySelector('[data-passkey-add]');
+    var kind = root.getAttribute('data-passkey-register') || 'passkey';
     if (!button) { return; }
-    if (!supported) { button.disabled = true; showError(root, 'This browser cannot use passkeys.'); return; }
+    if (!supported) { button.disabled = true; showError(root, 'This browser cannot use passkeys or security keys.'); return; }
     button.addEventListener('click', function () {
       button.disabled = true;
-      post('/api/passkeys/register/options').then(function (d) {
+      post('/api/passkeys/register/options', { kind: kind }).then(function (d) {
         var o = d.options;
         o.challenge = toBytes(o.challenge);
         o.user.id = toBytes(o.user.id);
         (o.excludeCredentials || []).forEach(function (c) { c.id = toBytes(c.id); });
         return navigator.credentials.create({ publicKey: o }).then(function (cred) {
-          var name = root.querySelector('#passkey-name');
+          var name = root.querySelector('[data-passkey-name]');
           return post('/api/passkeys/register', {
             id: d.id,
             name: name ? name.value : '',
@@ -82,8 +84,16 @@
             }
           });
         });
-      }).then(function () { location.reload(); })
-        .catch(function (err) { showError(root, friendly(err)); button.disabled = false; });
+      }).then(function (result) {
+        var box = document.querySelector('[data-passkey-codes]');
+        if (result && result.recoveryCodes && box) {
+          box.querySelector('[data-passkey-codes-list]').textContent = result.recoveryCodes.join('\n');
+          box.hidden = false;
+          box.scrollIntoView();
+          return;
+        }
+        location.reload();
+      }).catch(function (err) { showError(root, friendly(err)); button.disabled = false; });
     });
   });
 

@@ -35,6 +35,7 @@ public static class ServiceCollectionExtensions
         services.TryAddScoped<ISessionEndListener, NoSessionEndListener>();
         services.AddScoped<SessionService>();
         services.AddScoped<TwoFactorService>();
+        services.AddScoped<MfaPolicyService>();
         services.AddScoped<PasskeyService>();
         services.AddScoped<MatIdentity.Core.Data.DatabaseService>();
         services.AddSingleton(TimeProvider.System);

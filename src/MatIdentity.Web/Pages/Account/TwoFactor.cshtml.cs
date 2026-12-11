@@ -48,7 +48,7 @@ public class TwoFactorModel : PageModel
 
     public bool HasPasskey { get; private set; }
 
-    /// <summary>Recovery codes are left (they come with the authenticator app); without them a passkey is the only second step.</summary>
+    /// <summary>Recovery codes are left (they come with the first second step of any kind).</summary>
     public bool HasRecoveryCodes { get; private set; }
 
     /// <summary>The field for a code: for the authenticator app or a recovery code.</summary>
@@ -96,7 +96,8 @@ public class TwoFactorModel : PageModel
             return Page();
         }
 
-        await SignInFlow.CompleteAsync(HttpContext, user, pending.Value.Remember, recovery ? "with a recovery code" : "with the authenticator app");
+        await SignInFlow.CompleteAsync(HttpContext, user, pending.Remember, recovery ? "with a recovery code" : "with the authenticator app",
+            pending.Amr.Append(SignInFlow.Amr.Otp));
         return Redirect(SignInBranding.ContinueTo(HttpContext, !string.IsNullOrEmpty(ReturnUrl) && Url.IsLocalUrl(ReturnUrl) ? ReturnUrl : "/"));
     }
 

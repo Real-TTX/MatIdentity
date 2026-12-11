@@ -11,7 +11,7 @@
         @if (Model.Link?.User is { } person)
         {
             <h1>@(Model.IsInvitation ? $"Welcome, {person.DisplayName}" : "Set a new password")</h1>
-            <p class="mat-muted">@(Model.IsInvitation ? $"Choose the password of your account {person.Username}." : $"For your account {person.Username}. Every other sign-in ends with it.")</p>
+            <p class="mat-muted">@(Model.IsInvitation ? $"Choose the password of your account {person.Email ?? person.Login}." : $"For your account {person.Email ?? person.Login}. Every other sign-in ends with it.")</p>
         }
         else
         {

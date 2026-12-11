@@ -24,7 +24,7 @@ public sealed class LockoutTests
         long id;
         using (var scope = _site.Services.CreateScope())
         {
-            id = (await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync("guessed", "Guessed", null, "Right-Pass-1", UserRole.User)).Id;
+            id = (await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync("guessed", "Guessed", "guessed@example.test", "Right-Pass-1", UserRole.User)).Id;
         }
 
         var browser = _site.Browser();
@@ -36,7 +36,7 @@ public sealed class LockoutTests
 
         var right = await IdentityFactory.PostFormAsync(browser, "/Account/Login", new() { ["Input.Username"] = "guessed", ["Input.Password"] = "Right-Pass-1" });
         Assert.Equal(HttpStatusCode.OK, right.StatusCode);
-        Assert.Contains("Incorrect username or password.", await right.Content.ReadAsStringAsync());
+        Assert.Contains("Wrong e-mail, username or password.", await right.Content.ReadAsStringAsync());
 
         using (var scope = _site.Services.CreateScope())
         {

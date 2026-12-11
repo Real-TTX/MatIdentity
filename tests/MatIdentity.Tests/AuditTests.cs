@@ -24,6 +24,7 @@ public sealed class AuditTests
         var person = await IdentityFactory.PostFormAsync(admin, "/Users/Edit", new()
         {
             ["Input.Username"] = "audited",
+            ["Input.Email"] = "audited@example.test",
             ["Input.DisplayName"] = "Audited",
             ["Input.Role"] = "User",
             ["Input.IsActive"] = "true",
@@ -53,7 +54,7 @@ public sealed class AuditTests
         long id;
         using (var scope = _site.Services.CreateScope())
         {
-            id = (await scope.ServiceProvider.GetRequiredService<MatIdentity.Core.Users.UserService>().CreateAsync("roaming", "Roaming", null, "Roam-Pass-1", UserRole.User)).Id;
+            id = (await scope.ServiceProvider.GetRequiredService<MatIdentity.Core.Users.UserService>().CreateAsync("roaming", "Roaming", "roaming@example.test", "Roam-Pass-1", UserRole.User)).Id;
         }
 
         var person = _site.Browser();

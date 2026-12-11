@@ -92,7 +92,7 @@ public sealed class AccountMailService
     /// A person makes an account (registration is on): disabled until they follow the link to their address. An address that belongs to an account already gets
     /// nothing and the caller answers the same (no hint which addresses are known). The user name must be free (the caller checks it).
     /// </summary>
-    public async Task<User?> RegisterAsync(string username, string displayName, string email, string password, string linkBase, BrandInfo? brand = null, CancellationToken ct = default)
+    public async Task<User?> RegisterAsync(string? username, string displayName, string email, string password, string linkBase, BrandInfo? brand = null, CancellationToken ct = default)
     {
         if (await _users.EmailExistsAsync(email, null, ct))
         {

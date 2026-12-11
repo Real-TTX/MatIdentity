@@ -46,7 +46,8 @@ public sealed class PermissionService
     public async Task<AppPolicy> PolicyAsync(string clientId, CancellationToken ct = default)
         => await _db.AppPolicies.AsNoTracking().FirstOrDefaultAsync(p => p.ClientId == clientId, ct) ?? new AppPolicy { ClientId = clientId };
 
-    public Task SavePolicyAsync(string clientId, RoleMode roleMode, bool openToEveryone, bool callsAllApps, bool sendsGroups, CancellationToken ct = default)
+    /// <summary>Saves the rules of an app; <paramref name="requireMfa"/> null keeps whether it asks for a second step.</summary>
+    public Task SavePolicyAsync(string clientId, RoleMode roleMode, bool openToEveryone, bool callsAllApps, bool sendsGroups, CancellationToken ct = default, bool? requireMfa = null)
         => WatchAsync([clientId], null, async () =>
         {
             var policy = await _db.AppPolicies.FirstOrDefaultAsync(p => p.ClientId == clientId, ct);
@@ -60,6 +61,7 @@ public sealed class PermissionService
             policy.OpenToEveryone = openToEveryone;
             policy.CallsAllApps = callsAllApps;
             policy.SendsGroups = sendsGroups;
+            policy.RequireMfa = requireMfa ?? policy.RequireMfa;
             await _db.SaveChangesAsync(ct);
         }, ct);
 

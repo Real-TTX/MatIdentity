@@ -20,7 +20,7 @@ public sealed class ActivityService
         {
             Kind = kind,
             UserId = user?.Id,
-            Username = Truncate(user?.Username ?? username, 128),
+            Username = Truncate(user?.Login ?? username, 128),
             ClientId = Truncate(clientId, 100),
             IpAddress = Truncate(ipAddress, 64),
             Detail = Truncate(detail, 500),

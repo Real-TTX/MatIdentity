@@ -19,13 +19,21 @@
             <mat-field label="Description" asp-for="Input.Description" hint="Optional.">
                 <input asp-for="Input.Description" class="mat-input" maxlength="500" />
             </mat-field>
+            <div class="mat-field">
+                <span class="mat-label">Second step</span>
+                <label class="mat-check">
+                    <input asp-for="Input.RequireMfa" type="checkbox" />
+                    <span class="mat-check__text">Members have to use a second step</span>
+                </label>
+                <span class="mat-hint">An authenticator app, a security key or a passkey after the password; who has none sets one up at the next sign-in.</span>
+            </div>
             <fieldset class="mat-field mat-fieldset">
                 <legend class="mat-label">People</legend>
                 @foreach (var p in Model.People)
                 {
                     <label class="mat-check">
                         <input type="checkbox" name="Input.MemberIds" value="@p.Id" checked="@Model.Input.MemberIds.Contains(p.Id)" />
-                        <span class="mat-check__text"><span>@p.DisplayName</span><small class="mat-muted">@p.Username</small></span>
+                        <span class="mat-check__text"><span>@p.DisplayName</span><small class="mat-muted">@(p.Email ?? p.Login)</small></span>
                     </label>
                 }
                 <span class="mat-error"></span>

@@ -167,7 +167,7 @@ public sealed class PermissionTests
     private async Task<User> CreatePersonAsync(string username)
     {
         using var scope = _site.Services.CreateScope();
-        return await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(username, username, null, "Person-Pass-1", UserRole.User);
+        return await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(username, username, username + "@example.test", "Person-Pass-1", UserRole.User);
     }
 
     private async Task<(string ClientId, string Secret, string Redirect)> RegisterAppAsync(string id, IReadOnlyList<RoleInfo>? roles = null, string roleMode = "matidentity", bool openToEveryone = false)

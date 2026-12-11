@@ -43,11 +43,12 @@ public sealed class UserService
         }
     }
 
-    /// <summary>Changes the user name (a SCIM client renamed the person); false when it is taken.</summary>
-    public async Task<bool> SetUsernameAsync(long id, string username, CancellationToken ct = default)
+    /// <summary>Changes the user name, or removes it (null); false when it breaks the rules (<see cref="AccountRules"/>) or another person has it.</summary>
+    public async Task<bool> SetUsernameAsync(long id, string? username, CancellationToken ct = default)
     {
-        var wanted = username.Trim();
-        if (await UsernameExistsAsync(wanted, id, ct) || await _db.Users.FirstOrDefaultAsync(u => u.Id == id, ct) is not { } user)
+        var wanted = AccountRules.NormalizeUsername(username);
+        if (AccountRules.CheckUsername(wanted) is not null || (wanted is not null && await UsernameExistsAsync(wanted, id, ct))
+            || await _db.Users.FirstOrDefaultAsync(u => u.Id == id, ct) is not { } user)
         {
             return false;
         }
@@ -57,8 +58,40 @@ public sealed class UserService
         return true;
     }
 
+    /// <summary>
+    /// Checks a user name and an e-mail address for an account (<paramref name="excludeId"/>: the account being changed): the rules and whether another person has
+    /// either. The dictionary maps <c>username</c> / <c>email</c> to a message; empty = fine.
+    /// </summary>
+    public async Task<Dictionary<string, string>> CheckAccountAsync(string? username, string? email, long? excludeId = null, CancellationToken ct = default)
+    {
+        var errors = new Dictionary<string, string>();
+        if (AccountRules.CheckUsername(username) is { } badName)
+        {
+            errors["username"] = badName;
+        }
+        else if (AccountRules.NormalizeUsername(username) is { } name && await UsernameExistsAsync(name, excludeId, ct))
+        {
+            errors["username"] = "This username is already taken.";
+        }
+
+        if (AccountRules.CheckEmail(email) is { } badMail)
+        {
+            errors["email"] = badMail;
+        }
+        else if (await EmailExistsAsync(email!, excludeId, ct))
+        {
+            errors["email"] = "Another person has this e-mail address.";
+        }
+
+        return errors;
+    }
+
     public Task<List<User>> GetAllAsync(CancellationToken ct = default)
-        => _db.Users.AsNoTracking().OrderBy(u => u.Username).ToListAsync(ct);
+        => _db.Users.AsNoTracking().OrderBy(u => u.Username ?? u.Email).ToListAsync(ct);
+
+    /// <summary>The accounts without an e-mail address (made before it was required): an administrator adds one under People.</summary>
+    public Task<List<User>> ListWithoutEmailAsync(CancellationToken ct = default)
+        => _db.Users.AsNoTracking().Where(u => u.Email == null || u.Email == string.Empty).OrderBy(u => u.Username).ToListAsync(ct);
 
     public Task<User?> GetAsync(long id, CancellationToken ct = default)
         => _db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
@@ -67,11 +100,19 @@ public sealed class UserService
     public Task<User?> GetBySubjectAsync(string subject, CancellationToken ct = default)
         => _db.Users.FirstOrDefaultAsync(u => u.Subject == subject, ct);
 
+    /// <summary>The person with this user name (case does not matter).</summary>
     public Task<User?> GetByUsernameAsync(string username, CancellationToken ct = default)
-        => _db.Users.FirstOrDefaultAsync(u => u.Username == username, ct);
+    {
+        var normalized = username.Trim().ToLowerInvariant();
+        return _db.Users.FirstOrDefaultAsync(u => u.Username != null && u.Username.ToLower() == normalized, ct);
+    }
 
+    /// <summary>True when another person has this user name; case does not matter ("Bob" and "bob" are one name).</summary>
     public Task<bool> UsernameExistsAsync(string username, long? excludeId = null, CancellationToken ct = default)
-        => _db.Users.AnyAsync(u => u.Username == username && (excludeId == null || u.Id != excludeId), ct);
+    {
+        var normalized = username.Trim().ToLowerInvariant();
+        return _db.Users.AnyAsync(u => u.Username != null && u.Username.ToLower() == normalized && (excludeId == null || u.Id != excludeId), ct);
+    }
 
     /// <summary>True when another person has this e-mail address (an app links accounts by it, so it must be unique; case does not matter).</summary>
     public async Task<bool> EmailExistsAsync(string email, long? excludeId = null, CancellationToken ct = default)
@@ -80,14 +121,25 @@ public sealed class UserService
         return await _db.Users.AnyAsync(u => u.Email != null && u.Email.ToLower() == normalized && (excludeId == null || u.Id != excludeId), ct);
     }
 
-    public async Task<User> CreateAsync(string username, string displayName, string? email, string password, UserRole role, bool mustChangePassword = false, CancellationToken ct = default)
+    /// <summary>
+    /// A new account. The e-mail address is required, the user name optional (<see cref="AccountRules"/>); both are unique without regard to case.
+    /// Throws <see cref="AccountRuleException"/> when they break the rules: a page checks with <see cref="CheckAccountAsync"/> first.
+    /// </summary>
+    public async Task<User> CreateAsync(string? username, string displayName, string? email, string password, UserRole role, bool mustChangePassword = false, CancellationToken ct = default)
     {
+        if (await CheckAccountAsync(username, email, null, ct) is { Count: > 0 } errors)
+        {
+            throw new AccountRuleException(errors);
+        }
+
+        var name = AccountRules.NormalizeUsername(username);
+        var address = AccountRules.NormalizeEmail(email)!;
         var user = new User
         {
             Subject = Guid.NewGuid().ToString(),
-            Username = username.Trim(),
-            DisplayName = string.IsNullOrWhiteSpace(displayName) ? username.Trim() : displayName.Trim(),
-            Email = NormalizeEmail(email),
+            Username = name,
+            DisplayName = string.IsNullOrWhiteSpace(displayName) ? name ?? address.Split('@')[0] : displayName.Trim(),
+            Email = address,
             PasswordHash = _passwordHasher.Hash(password),
             Role = role,
             IsActive = true,
@@ -120,8 +172,15 @@ public sealed class UserService
             return false;
         }
 
-        user.DisplayName = string.IsNullOrWhiteSpace(displayName) ? user.Username : displayName.Trim();
-        var newEmail = NormalizeEmail(email);
+        // No address given (a SCIM change without one) keeps the one there is; a new one follows the rules and is unique.
+        var newEmail = AccountRules.NormalizeEmail(email) ?? user.Email;
+        if (newEmail is not null && !string.Equals(user.Email, newEmail, StringComparison.OrdinalIgnoreCase)
+            && await CheckAccountAsync(null, newEmail, id, ct) is { Count: > 0 } errors)
+        {
+            throw new AccountRuleException(errors);
+        }
+
+        user.DisplayName = string.IsNullOrWhiteSpace(displayName) ? user.DisplayName : displayName.Trim();
         if (!string.Equals(user.Email, newEmail, StringComparison.OrdinalIgnoreCase))
         {
             // A new address is unconfirmed until its owner follows a link to it.
@@ -180,7 +239,7 @@ public sealed class UserService
     }
 
     /// <summary>An account a person made themselves: disabled until the address is confirmed (<see cref="ActivateRegistrationAsync"/>).</summary>
-    public async Task<User> RegisterAsync(string username, string displayName, string email, string password, CancellationToken ct = default)
+    public async Task<User> RegisterAsync(string? username, string displayName, string email, string password, CancellationToken ct = default)
     {
         var user = await CreateAsync(username, displayName, email, password, UserRole.User, mustChangePassword: false, ct);
         user.IsActive = false;
@@ -210,7 +269,7 @@ public sealed class UserService
         return stale.Count;
     }
 
-    /// <summary>The person proved the address (a link in a mail to it).</summary>
+    /// <summary>The person proved the address (a link in a mail to it), or an administrator marked it as confirmed (they know it is the person's).</summary>
     public async Task SetEmailVerifiedAsync(long id, CancellationToken ct = default)
     {
         if (await _db.Users.FirstOrDefaultAsync(u => u.Id == id, ct) is { } user)
@@ -218,6 +277,28 @@ public sealed class UserService
             user.EmailVerified = true;
             await _db.SaveChangesAsync(ct);
         }
+    }
+
+    /// <summary>
+    /// A person whose account has no e-mail address yet (made before it was required) adds one: unconfirmed until they follow the link to it. The dictionary is
+    /// empty when it was stored, else <c>email</c> and why not (the rules, another person has it, or the account has one already).
+    /// </summary>
+    public async Task<Dictionary<string, string>> AddMissingEmailAsync(long id, string? email, CancellationToken ct = default)
+    {
+        if (await _db.Users.FirstOrDefaultAsync(u => u.Id == id, ct) is not { } user || !string.IsNullOrEmpty(user.Email))
+        {
+            return new Dictionary<string, string> { ["email"] = "The account has an e-mail address; an administrator changes it." };
+        }
+
+        var errors = await CheckAccountAsync(null, email, id, ct);
+        if (errors.Count == 0)
+        {
+            user.Email = AccountRules.NormalizeEmail(email);
+            user.EmailVerified = false;
+            await _db.SaveChangesAsync(ct);
+        }
+
+        return errors;
     }
 
     /// <summary>Stores the preferred theme (<c>system</c>, <c>light</c> or <c>dark</c>) of a user. Returns the user, or <c>null</c> if it does not exist.</summary>
@@ -245,7 +326,4 @@ public sealed class UserService
     /// <summary>The number of active administrators: the last one cannot be demoted, disabled or deleted.</summary>
     public Task<int> CountActiveAdminsAsync(CancellationToken ct = default)
         => _db.Users.CountAsync(u => u.Role == UserRole.Admin && u.IsActive, ct);
-
-    private static string? NormalizeEmail(string? email)
-        => string.IsNullOrWhiteSpace(email) ? null : email.Trim();
 }

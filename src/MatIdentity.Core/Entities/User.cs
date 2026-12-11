@@ -9,12 +9,22 @@ public class User : AuditableEntity
     /// </summary>
     public string Subject { get; set; } = string.Empty;
 
-    public string Username { get; set; } = string.Empty;
+    /// <summary>
+    /// Optional: a short name to sign in with besides the e-mail address (when the setting allows it). Unique without regard to case and never with an "@", so it can
+    /// never be mistaken for somebody's e-mail address (docs/ARCHITECTURE.md "E-mail and user name").
+    /// </summary>
+    public string? Username { get; set; }
 
     public string DisplayName { get; set; } = string.Empty;
 
-    /// <summary>Optional; the apps use it to link an existing local account on the first sign-in.</summary>
+    /// <summary>
+    /// The e-mail address: required for every new account and unique without regard to case (an index on <c>lower(Email)</c>); the apps link accounts by it. Null only
+    /// for an account made before it was required (Admin › People lists them).
+    /// </summary>
     public string? Email { get; set; }
+
+    /// <summary>What names the person in lists and in the activity list: the user name, else the e-mail address.</summary>
+    public string Login => Username ?? Email ?? Subject;
 
     /// <summary>The id a SCIM client (a company's directory) keeps for the person (<c>externalId</c>); null when none set it.</summary>
     public string? ExternalId { get; set; }

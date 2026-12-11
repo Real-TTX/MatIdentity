@@ -15,11 +15,12 @@ namespace MatIdentity.Web.Infrastructure;
 /// <summary>
 /// Passkeys (WebAuthn) through Fido2NetLib: adding one to the account, signing in with one alone (a discoverable credential, no user name, no password),
 /// and using one as the second step after the password. The browser part is <c>wwwroot/js/matidentity.js</c>. The options of a ceremony are kept on the
-/// server for two minutes under a random id, so the challenge cannot be chosen by the browser. User verification (fingerprint, face, PIN) is required:
-/// a passkey alone is two factors.
+/// server for two minutes under a random id, so the challenge cannot be chosen by the browser. User verification (fingerprint, face, PIN) is required for a
+/// passkey: a passkey alone is two factors. A <b>security key</b> (<c>kind: "security-key"</c>) is only the second step after the password: not resident (it takes
+/// no place on the key), user verification preferred, so a FIDO U2F key or one without a PIN works too; it never signs in alone.
 /// <code>
-/// POST /api/passkeys/register/options   (signed in)  { }                         -> { id, options }
-/// POST /api/passkeys/register           (signed in)  { id, name, response }      -> 204
+/// POST /api/passkeys/register/options   (signed in)  { kind: "passkey" | "security-key" } -> { id, options }
+/// POST /api/passkeys/register           (signed in)  { id, name, response }      -> { recoveryCodes? } (the first second step: the codes, shown once)
 /// POST /api/passkeys/signin/options                  { mode: "passkey" | "second-step" } -> { id, options }
 /// POST /api/passkeys/signin                          { id, response, returnUrl }  -> { redirect }
 /// </code>
@@ -37,34 +38,54 @@ public static class PasskeyEndpoints
         group.MapPost("/signin", SignInAsync).AllowAnonymous();
     }
 
-    private static async Task<IResult> RegisterOptionsAsync(HttpContext http, IAntiforgery antiforgery, UserService users, PasskeyService passkeys, IMemoryCache cache)
+    private static async Task<IResult> RegisterOptionsAsync(HttpContext http, IAntiforgery antiforgery, RegisterOptionsBody? body, UserService users, PasskeyService passkeys, IMemoryCache cache)
     {
         if (!await ValidAntiforgeryAsync(http, antiforgery) || http.User.GetUserId() is not { } id || await users.GetAsync(id, http.RequestAborted) is not { } user)
         {
             return Results.BadRequest();
         }
 
+        var securityKey = body?.Kind == SecurityKeyKind;
         var existing = await passkeys.CredentialIdsAsync(user.Id, http.RequestAborted);
         var options = (await CreateFido2Async(http)).RequestNewCredential(new RequestNewCredentialParams
         {
-            User = new Fido2User { Id = Encoding.UTF8.GetBytes(user.Subject), Name = user.Username, DisplayName = user.DisplayName },
+            User = new Fido2User { Id = Encoding.UTF8.GetBytes(user.Subject), Name = user.Email ?? user.Login, DisplayName = user.DisplayName },
             ExcludeCredentials = existing.Select(c => new PublicKeyCredentialDescriptor(B64.Decode(c))).ToList(),
-            AuthenticatorSelection = new AuthenticatorSelection
-            {
-                ResidentKey = ResidentKeyRequirement.Required,
-                UserVerification = UserVerificationRequirement.Required,
-            },
+            AuthenticatorSelection = securityKey
+                ? new AuthenticatorSelection
+                {
+                    // Only the second step: no place on the key, a key without a PIN (or a plain U2F key) works, and the PIN when it has one.
+                    ResidentKey = ResidentKeyRequirement.Discouraged,
+                    UserVerification = UserVerificationRequirement.Preferred,
+                }
+                : new AuthenticatorSelection
+                {
+                    ResidentKey = ResidentKeyRequirement.Required,
+                    UserVerification = UserVerificationRequirement.Required,
+                },
             AttestationPreference = AttestationConveyancePreference.None,
         });
 
-        var ceremony = Remember(cache, "register", user.Id, options.ToJson());
+        var ceremony = Remember(cache, securityKey ? "register-key" : "register", user.Id, options.ToJson());
         return Results.Content($"{{\"id\":\"{ceremony}\",\"options\":{options.ToJson()}}}", "application/json");
     }
 
-    private static async Task<IResult> RegisterAsync(HttpContext http, IAntiforgery antiforgery, RegisterBody body, UserService users, PasskeyService passkeys, IMemoryCache cache)
+    private static async Task<IResult> RegisterAsync(HttpContext http, IAntiforgery antiforgery, RegisterBody body, UserService users, PasskeyService passkeys, TwoFactorService twoFactor,
+        IMemoryCache cache)
     {
-        if (!await ValidAntiforgeryAsync(http, antiforgery) || http.User.GetUserId() is not { } id || await users.GetAsync(id, http.RequestAborted) is not { } user
-            || Recall(cache, "register", body.Id) is not { UserId: var owner, Json: var json } || owner != user.Id)
+        if (!await ValidAntiforgeryAsync(http, antiforgery) || http.User.GetUserId() is not { } id || await users.GetAsync(id, http.RequestAborted) is not { } user)
+        {
+            return Problem("The request was too old or not yours. Try again.");
+        }
+
+        var securityKey = false;
+        if (Recall(cache, "register", body.Id) is not { UserId: var owner, Json: var json })
+        {
+            securityKey = true;
+            (owner, json) = Recall(cache, "register-key", body.Id) ?? (0, string.Empty);
+        }
+
+        if (owner != user.Id || json.Length == 0)
         {
             return Problem("The request was too old or not yours. Try again.");
         }
@@ -78,9 +99,22 @@ public static class PasskeyEndpoints
                 IsCredentialIdUniqueToUserCallback = async (args, ct) => !await passkeys.ExistsAsync(B64.Encode(args.CredentialId), ct),
             }, http.RequestAborted);
 
+            var first = !await twoFactor.NeedsSecondStepAsync(user, http.RequestAborted);
             await passkeys.AddAsync(user.Id, B64.Encode(credential.Id), credential.PublicKey, credential.SignCount, credential.AaGuid,
-                string.IsNullOrWhiteSpace(body.Name) ? MatIdentity.Web.Support.Format.Browser(http.Request.Headers.UserAgent) : body.Name.Trim()[..Math.Min(100, body.Name.Trim().Length)], http.RequestAborted);
-            return Results.NoContent();
+                string.IsNullOrWhiteSpace(body.Name) ? MatIdentity.Web.Support.Format.Browser(http.Request.Headers.UserAgent) : body.Name.Trim()[..Math.Min(100, body.Name.Trim().Length)],
+                securityKey, http.RequestAborted);
+
+            // The first second step of the person: the sign-in they are in now counts as one with two factors, and they get their recovery codes (shown once).
+            if (first)
+            {
+                await SignInFlow.RenewCookieAsync(http, user, [SignInFlow.Amr.HardwareKey]);
+                if (TwoFactorService.RecoveryCodesLeft(user) == 0)
+                {
+                    return Results.Json(new { recoveryCodes = await twoFactor.RenewRecoveryCodesAsync(user.Id, http.RequestAborted) });
+                }
+            }
+
+            return Results.Json(new { });
         }
         catch (Fido2VerificationException ex)
         {
@@ -105,11 +139,12 @@ public static class PasskeyEndpoints
             allowed.AddRange(ids.Select(c => new PublicKeyCredentialDescriptor(B64.Decode(c))));
         }
 
-        // Passkey alone: no list, the device offers the passkeys it has for this site.
+        // Passkey alone: no list, the device offers the passkeys it has for this site; it has to verify the person. As the second step a key only has to be
+        // there (a security key without a PIN, a U2F key): the password was the first factor.
         var options = (await CreateFido2Async(http)).GetAssertionOptions(new GetAssertionOptionsParams
         {
             AllowedCredentials = allowed,
-            UserVerification = UserVerificationRequirement.Required,
+            UserVerification = userId is null ? UserVerificationRequirement.Required : UserVerificationRequirement.Preferred,
         });
 
         var ceremony = Remember(cache, "signin", userId ?? 0, options.ToJson());
@@ -132,6 +167,13 @@ public static class PasskeyEndpoints
             return Problem("This passkey is not known here.");
         }
 
+        // A security key is never the only factor, also when the key keeps it like a passkey.
+        if (expectedUser == 0 && passkey.IsSecurityKey)
+        {
+            await activity.WriteAsync(ActivityKind.SignInFailed, user, ipAddress: ip, detail: "Security key without the password", ct: http.RequestAborted);
+            return Problem("This is a security key: sign in with your password first, then use the key.");
+        }
+
         try
         {
             var result = await (await CreateFido2Async(http)).MakeAssertionAsync(new MakeAssertionParams
@@ -151,8 +193,14 @@ public static class PasskeyEndpoints
             return Problem("The passkey could not be checked: " + ex.Message);
         }
 
-        var remember = expectedUser == 0 || (await SignInFlow.PendingAsync(http))?.Remember != false;
-        await SignInFlow.CompleteAsync(http, user, remember, expectedUser == 0 ? "with a passkey" : "with the password and a passkey");
+        var pendingStep = expectedUser == 0 ? null : await SignInFlow.PendingAsync(http);
+        var remember = pendingStep?.Remember != false;
+        // A passkey alone: a key and the verified person (two factors itself). After the first step: that step and a key.
+        IEnumerable<string> amr = pendingStep is null
+            ? [SignInFlow.Amr.HardwareKey, SignInFlow.Amr.User]
+            : pendingStep.Amr.Append(SignInFlow.Amr.HardwareKey);
+        await SignInFlow.CompleteAsync(http, user, remember,
+            expectedUser == 0 ? "with a passkey" : passkey.IsSecurityKey ? "with the password and a security key" : "with the password and a passkey", amr);
         // Without a request to go back to, a branded sign-in goes on to its app (SignInBranding).
         await SignInBranding.ResolveAsync(http);
         return Results.Json(new { redirect = SignInBranding.ContinueTo(http, LocalUrl.OrHome(body.ReturnUrl)) });
@@ -212,6 +260,11 @@ public static class PasskeyEndpoints
     }
 
     private static IResult Problem(string message) => Results.Json(new { error = message }, statusCode: StatusCodes.Status400BadRequest);
+
+    /// <summary>The <c>kind</c> of a key that is only the second step.</summary>
+    public const string SecurityKeyKind = "security-key";
+
+    public sealed record RegisterOptionsBody(string? Kind);
 
     public sealed record RegisterBody(string? Id, string? Name, AuthenticatorAttestationRawResponse Response);
 

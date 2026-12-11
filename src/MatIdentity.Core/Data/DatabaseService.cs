@@ -12,7 +12,12 @@ public sealed class DatabaseService
         _db = db;
     }
 
-    public Task MigrateAsync(CancellationToken ct = default) => _db.Database.MigrateAsync(ct);
+    /// <summary>Applies the migrations, then makes the indexes on lower(...) of the user name and the e-mail address that a rebuild of the table may have dropped.</summary>
+    public async Task MigrateAsync(CancellationToken ct = default)
+    {
+        await _db.Database.MigrateAsync(ct);
+        await UserIndexes.EnsureAsync(_db, ct);
+    }
 
     /// <summary>Removes the migration lock of a process that was stopped while it migrated (see <see cref="MigrationLock"/>); returns whether there was one.</summary>
     public Task<bool> ReleaseStaleMigrationLockAsync(CancellationToken ct = default) => MigrationLock.ReleaseStaleAsync(_db.Database, ct);

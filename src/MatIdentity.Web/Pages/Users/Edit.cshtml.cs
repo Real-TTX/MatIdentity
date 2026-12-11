@@ -79,16 +79,15 @@ public class EditModel : PageModel
     {
         public long? Id { get; set; }
 
-        [Required(ErrorMessage = "Please enter a username.")]
-        [StringLength(128)]
-        [RegularExpression(@"^[A-Za-z0-9._@-]+$", ErrorMessage = "Only letters, digits and . _ @ - are allowed.")]
+        /// <summary>Optional; never with an "@" (AccountRules), so it cannot be somebody's e-mail address.</summary>
         [Display(Name = "Username")]
-        public string Username { get; set; } = string.Empty;
+        public string? Username { get; set; }
 
         [StringLength(256)]
         [Display(Name = "Display name")]
         public string? DisplayName { get; set; }
 
+        [Required(ErrorMessage = "Please enter an e-mail address.")]
         [StringLength(256)]
         [EmailAddress(ErrorMessage = "Please enter a valid e-mail address.")]
         [Display(Name = "E-mail")]
@@ -162,7 +161,7 @@ public class EditModel : PageModel
         var sessions = await _sessions.InvalidateAllAsync(user.Id, ct: HttpContext.RequestAborted);
         var tokens = await _revoker.RevokeForSubjectAsync(user.Subject, HttpContext.RequestAborted);
         await _activity.WriteAsync(ActivityKind.PersonChanged, username: User.GetUsername(), ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(),
-            detail: $"{user.Username}: signed out everywhere ({sessions} sessions, {tokens} app sign-ins)", ct: HttpContext.RequestAborted);
+            detail: $"{user.Login}: signed out everywhere ({sessions} sessions, {tokens} app sign-ins)", ct: HttpContext.RequestAborted);
         StatusMessage = $"{user.DisplayName} is signed out everywhere.";
         IsError = false;
         return user.Id == User.GetUserId() ? RedirectToPage("/Account/Login", new { signedOut = true }) : RedirectToPage(new { id });
@@ -178,7 +177,7 @@ public class EditModel : PageModel
 
         await auth.ClearFailuresAsync(user.Id, HttpContext.RequestAborted);
         await _activity.WriteAsync(ActivityKind.PersonChanged, username: User.GetUsername(), ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(),
-            detail: user.Username + ": unlocked", ct: HttpContext.RequestAborted);
+            detail: user.Login + ": unlocked", ct: HttpContext.RequestAborted);
         StatusMessage = $"{user.DisplayName} can sign in again.";
         IsError = false;
         return RedirectToPage(new { id });
@@ -205,11 +204,11 @@ public class EditModel : PageModel
         }
 
         var linkBase = await Support.Authority.GetAsync(HttpContext, _config, _configuration);
-        var sent = await _accounts.RequestPasswordResetAsync(user.Username, linkBase, ct: HttpContext.RequestAborted) is not null;
+        var sent = await _accounts.RequestPasswordResetAsync(user.Email!, linkBase, ct: HttpContext.RequestAborted) is not null;
         if (sent)
         {
             await _activity.WriteAsync(ActivityKind.PasswordResetSent, username: User.GetUsername(), ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(),
-                detail: user.Username, ct: HttpContext.RequestAborted);
+                detail: user.Login, ct: HttpContext.RequestAborted);
         }
 
         StatusMessage = sent
@@ -226,12 +225,31 @@ public class EditModel : PageModel
         if (error is null)
         {
             await _activity.WriteAsync(ActivityKind.InvitationSent, username: User.GetUsername(), ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(),
-                detail: user.Username, ct: HttpContext.RequestAborted);
+                detail: user.Login, ct: HttpContext.RequestAborted);
         }
 
         StatusMessage = error is null ? $"The invitation is on its way to {user.Email}." : "The invitation was not sent. " + error;
         IsError = error is not null;
         return error is null;
+    }
+
+    /// <summary>
+    /// The administrator knows the address is the person's (they made the account with it, or asked): the claim <c>email_verified</c> is true from now on, and an app
+    /// that links accounts by a confirmed address links this one.
+    /// </summary>
+    public async Task<IActionResult> OnPostConfirmEmailAsync(long id)
+    {
+        if (await _userService.GetAsync(id, HttpContext.RequestAborted) is not { Email: { Length: > 0 } } user)
+        {
+            return NotFound();
+        }
+
+        await _userService.SetEmailVerifiedAsync(user.Id, HttpContext.RequestAborted);
+        await _activity.WriteAsync(ActivityKind.PersonChanged, username: User.GetUsername(), ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(),
+            detail: user.Login + ": e-mail marked as confirmed", ct: HttpContext.RequestAborted);
+        StatusMessage = $"{user.Email} is marked as confirmed.";
+        IsError = false;
+        return RedirectToPage(new { id });
     }
 
     /// <summary>The phone is lost: turns the authenticator app off and removes the passkeys, so the password alone signs the person in again.</summary>
@@ -243,10 +261,10 @@ public class EditModel : PageModel
             return NotFound();
         }
 
-        await _twoFactor.DisableAsync(user.Id, ct);
+        await _twoFactor.DisableAsync(user.Id, ct, keepRecoveryCodes: false);
         var removed = await _passkeys.DeleteAllAsync(user.Id, ct);
         await _activity.WriteAsync(ActivityKind.SecondStepReset, username: User.GetUsername(), ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(),
-            detail: $"{user.Username} (authenticator app off, {removed} passkeys removed)", ct: ct);
+            detail: $"{user.Login} (authenticator app off, {removed} passkeys removed)", ct: ct);
         StatusMessage = $"The second step of {user.DisplayName} is reset: the password alone signs them in until they set up a new one.";
         IsError = false;
         return RedirectToPage(new { id });
@@ -274,9 +292,13 @@ public class EditModel : PageModel
             ModelState.AddModelError("Input.Role", "Choose User or Admin.");
         }
 
-        if (!string.IsNullOrWhiteSpace(Input.Email) && await _userService.EmailExistsAsync(Input.Email, Input.Id, ct))
+        foreach (var (field, message) in await _userService.CheckAccountAsync(Input.Username, Input.Email, Input.Id, ct))
         {
-            ModelState.AddModelError("Input.Email", "Another person has this e-mail address.");
+            var key = field == "username" ? "Input.Username" : "Input.Email";
+            if (ModelState[key] is not { Errors.Count: > 0 })
+            {
+                ModelState.AddModelError(key, message);
+            }
         }
 
         if (!string.IsNullOrEmpty(Input.Password)
@@ -328,6 +350,13 @@ public class EditModel : PageModel
                 changes.Add("e-mail");
             }
 
+            var newName = AccountRules.NormalizeUsername(Input.Username);
+            if (!string.Equals(existing.Username, newName, StringComparison.Ordinal))
+            {
+                changes.Add(newName is null ? "username removed" : "username " + newName);
+                await _userService.SetUsernameAsync(existing.Id, newName, ct);
+            }
+
             if (!string.IsNullOrEmpty(Input.Password))
             {
                 changes.Add("new password");
@@ -336,7 +365,7 @@ public class EditModel : PageModel
             await _userService.UpdateAsync(existing.Id, displayName, Input.Email, Input.Role, Input.IsActive, Input.Password, ct);
             await _groups.SetGroupsOfAsync(existing.Id, Input.GroupIds, ct);
             await _activity.WriteAsync(ActivityKind.PersonChanged, username: User.GetUsername(), ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(),
-                detail: existing.Username + (changes.Count > 0 ? ": " + string.Join(", ", changes) : string.Empty), ct: ct);
+                detail: existing.Login + (changes.Count > 0 ? ": " + string.Join(", ", changes) : string.Empty), ct: ct);
 
             // A disabled account or a password set by an administrator: out everywhere.
             if (!Input.IsActive || !string.IsNullOrEmpty(Input.Password))
@@ -349,18 +378,12 @@ public class EditModel : PageModel
         }
         else
         {
-            if (await _userService.UsernameExistsAsync(Input.Username.Trim(), null, ct))
-            {
-                ModelState.AddModelError("Input.Username", "This username is already taken.");
-                return Page();
-            }
-
             // Invited: a password nobody knows until the person chooses one with the link.
             var password = invite ? AccountMailService.UnusablePassword() : Input.Password!;
             var created = await _userService.CreateAsync(Input.Username, displayName, Input.Email, password, Input.Role, mustChangePassword: false, ct);
             await _groups.SetGroupsOfAsync(created.Id, Input.GroupIds, ct);
             await _activity.WriteAsync(ActivityKind.PersonCreated, username: User.GetUsername(), ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(),
-                detail: created.Username + (created.Role == UserRole.Admin ? " (administrator)" : string.Empty), ct: ct);
+                detail: created.Login + (created.Role == UserRole.Admin ? " (administrator)" : string.Empty), ct: ct);
             if (invite && !await InviteAsync(created))
             {
                 // Created, but the mail failed: the person's page says so and offers to send it again.

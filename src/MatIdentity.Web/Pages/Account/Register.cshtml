@@ -20,16 +20,19 @@
     {
         <form method="post" class="mat-form" novalidate>
             <partial name="_ValidationSummary" />
-            <mat-field label="Username" asp-for="Input.Username" required="true">
-                <input asp-for="Input.Username" class="mat-input" autocomplete="username" autofocus required data-msg-required="Please choose a username." />
+            <mat-field label="E-mail" asp-for="Input.Email" required="true" hint="You sign in with it.">
+                <input asp-for="Input.Email" type="email" class="mat-input" autocomplete="email" autofocus required data-msg-required="Please enter your e-mail address." data-msg-type="Please enter a valid e-mail address." />
             </mat-field>
             <mat-field label="Display name" asp-for="Input.DisplayName" hint="Optional. What the apps show.">
                 <input asp-for="Input.DisplayName" class="mat-input" autocomplete="name" />
             </mat-field>
-            <mat-field label="E-mail" asp-for="Input.Email" required="true">
-                <input asp-for="Input.Email" type="email" class="mat-input" autocomplete="email" required data-msg-required="Please enter your e-mail address." data-msg-type="Please enter a valid e-mail address." />
-            </mat-field>
-            <mat-field label="Password" asp-for="Input.Password" required="true" hint="At least @Model.MinPasswordLength characters, not your user name.">
+            @if (Model.UsernamesAllowed)
+            {
+                <mat-field label="Username" asp-for="Input.Username" hint="Optional: a short name to sign in with instead of the e-mail address. Letters, digits and . _ - (no @@).">
+                    <input asp-for="Input.Username" class="mat-input" autocomplete="username" pattern="[A-Za-z0-9._\-]+" data-msg-pattern="Use letters, digits and . _ - (no @@)." />
+                </mat-field>
+            }
+            <mat-field label="Password" asp-for="Input.Password" required="true" hint="At least @Model.MinPasswordLength characters, not your e-mail address.">
                 <input asp-for="Input.Password" type="password" class="mat-input" autocomplete="new-password" required minlength="@Model.MinPasswordLength" data-msg-required="Please choose a password." data-msg-range="Use at least @Model.MinPasswordLength characters." />
             </mat-field>
             <mat-field label="Confirm password" asp-for="Input.ConfirmPassword" required="true">

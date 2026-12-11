@@ -38,6 +38,13 @@
                 </label>
                 <span class="mat-hint">The names of all the person's groups, with the scope roles, also when the app manages the roles; the app can map them to its own groups.</span>
             </div>
+            <div class="mat-stack">
+                <label class="mat-check">
+                    <input type="checkbox" name="RequireMfa" value="true" checked="@Model.RequireMfa" />
+                    <span class="mat-check__text">This app requires a second step</span>
+                </label>
+                <span class="mat-hint">A person gets in only after an authenticator app, a security key or a passkey; who has none sets one up first. The token says so (acr mfa).</span>
+            </div>
             <div class="mat-btn-row mat-btn-row--plain">
                 <button type="submit" class="mat-btn mat-btn--primary"><icon name="save" /><span>Save</span></button>
             </div>
@@ -68,7 +75,7 @@
                                     }
                                     else
                                     {
-                                        <span class="mat-table__name">@g.User!.DisplayName</span> <span class="mat-muted">@g.User.Username</span>
+                                        <span class="mat-table__name">@g.User!.DisplayName</span> <span class="mat-muted">@g.User.Email</span>
                                     }
                                     @if (byMatIdentity && Model.Summary(g) is { } given)
                                     {

@@ -57,10 +57,19 @@ public sealed class GroupService
     public Task<List<long>> GroupIdsOfAsync(long userId, CancellationToken ct = default)
         => _db.GroupMembers.Where(m => m.UserId == userId).Select(m => m.GroupId).ToListAsync(ct);
 
-    /// <summary>Creates or changes a group and sets its members to exactly <paramref name="memberIds"/>.</summary>
-    public async Task<Group> SaveAsync(long? id, string name, string? description, IEnumerable<long> memberIds, CancellationToken ct = default)
+    /// <summary>
+    /// Creates or changes a group and sets its members to exactly <paramref name="memberIds"/>; <paramref name="requireMfa"/> (null keeps it): its members have to use a
+    /// second step.
+    /// </summary>
+    public async Task<Group> SaveAsync(long? id, string name, string? description, IEnumerable<long> memberIds, CancellationToken ct = default, bool? requireMfa = null)
     {
         var group = id is > 0 ? await _db.Groups.FirstOrDefaultAsync(g => g.Id == id, ct) ?? throw new InvalidOperationException("No such group.") : new Group();
+        group.RequireMfa = requireMfa ?? group.RequireMfa;
+        return await SaveGroupAsync(group, name, description, memberIds, ct);
+    }
+
+    private async Task<Group> SaveGroupAsync(Group group, string name, string? description, IEnumerable<long> memberIds, CancellationToken ct)
+    {
         if (group.Id > 0)
         {
             // The apps the group is given to hear of every member who came or went.

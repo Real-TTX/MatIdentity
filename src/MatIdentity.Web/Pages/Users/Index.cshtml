@@ -8,6 +8,14 @@
     var list = Model.List;
 }
 
+@if (Model.WithoutEmail > 0)
+{
+    <div class="mat-alert mat-alert--warning" role="status"><icon name="alert" /><div class="mat-alert__body">
+        <strong>@(Model.WithoutEmail == 1 ? "One account has" : Model.WithoutEmail + " accounts have") no e-mail address.</strong>
+        Every account needs one: the apps link people by it, and it is how they sign in. <a href="/Users?email=missing">Show them</a> and add the address.
+    </div></div>
+}
+
 <div class="mat-list">
     <partial name="_Toolbar" model="list.Toolbar" />
 
@@ -26,15 +34,15 @@
             <table class="mat-table">
                 <caption class="mat-sr-only">People</caption>
                 <thead>
-                    <tr><th scope="col">Username</th><th scope="col" class="mat-hide-sm">Display name</th><th scope="col" class="mat-hide-sm">E-mail</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col" class="mat-hide-sm">Second step</th><th scope="col" class="mat-hide-sm">Last login</th><th scope="col"><span class="mat-sr-only">Actions</span></th></tr>
+                    <tr><th scope="col">E-mail</th><th scope="col" class="mat-hide-sm">Display name</th><th scope="col" class="mat-hide-sm">Username</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col" class="mat-hide-sm">Second step</th><th scope="col" class="mat-hide-sm">Last login</th><th scope="col"><span class="mat-sr-only">Actions</span></th></tr>
                 </thead>
                 <tbody>
                     @foreach (var u in list.Items)
                     {
                         <tr>
-                            <td data-label="Username"><div class="mat-table__name"><a href="/Users/Edit?id=@u.Id">@u.Username</a></div></td>
+                            <td data-label="E-mail"><div class="mat-table__name"><a href="/Users/Edit?id=@u.Id">@(u.Email ?? u.Login)</a>@if (string.IsNullOrEmpty(u.Email)) { <span class="mat-pill mat-pill--warn">No e-mail</span> }</div></td>
                             <td data-label="Display name" class="mat-hide-sm">@u.DisplayName</td>
-                            <td data-label="E-mail" class="mat-hide-sm">@(u.Email ?? "–")</td>
+                            <td data-label="Username" class="mat-hide-sm">@(u.Username ?? "–")</td>
                             <td data-label="Role">@u.Role</td>
                             <td data-label="Status">
                                 @if (u.PendingRegistration)
@@ -61,18 +69,18 @@
                             <td data-label="Second step" class="mat-hide-sm">
                                 @{ var keys = Model.PasskeyCounts.GetValueOrDefault(u.Id); }
                                 @if (u.TotpEnabled) { <span class="mat-pill mat-pill--ok">App</span> }
-                                @if (keys > 0) { <span class="mat-pill mat-pill--ok">@(keys == 1 ? "Passkey" : keys + " passkeys")</span> }
+                                @if (keys > 0) { <span class="mat-pill mat-pill--ok">@(keys == 1 ? "Key" : keys + " keys")</span> }
                                 @if (!u.TotpEnabled && keys == 0) { <span class="mat-muted">–</span> }
                             </td>
                             <td data-label="Last login" class="mat-hide-sm mat-muted mat-nowrap mat-mono">@(u.LastLoginAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "–")</td>
                             <td class="mat-table__cell-actions">
                                 <div class="mat-table__actions">
-                                    <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Users/Edit?id=@u.Id" aria-label="Edit @u.Username" data-tip="Edit"><icon name="edit" /></a>
+                                    <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Users/Edit?id=@u.Id" aria-label="Edit @u.Login" data-tip="Edit"><icon name="edit" /></a>
                                     @if (u.Id != currentUserId)
                                     {
-                                        <form method="post" asp-page-handler="Delete" data-confirm="Delete the user @u.Username? They can no longer sign in, and every app signs them out." data-confirm-ok="Delete" data-confirm-danger>
+                                        <form method="post" asp-page-handler="Delete" data-confirm="Delete the person @u.Login? They can no longer sign in, and every app signs them out." data-confirm-ok="Delete" data-confirm-danger>
                                             <input type="hidden" name="id" value="@u.Id" />
-                                            <button type="submit" class="mat-btn mat-btn--danger mat-btn--icon mat-btn--sm" aria-label="Delete @u.Username" data-tip="Delete"><icon name="trash" /></button>
+                                            <button type="submit" class="mat-btn mat-btn--danger mat-btn--icon mat-btn--sm" aria-label="Delete @u.Login" data-tip="Delete"><icon name="trash" /></button>
                                         </form>
                                     }
                                 </div>

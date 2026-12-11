@@ -65,6 +65,10 @@ public class AccessModel : PageModel
     [BindProperty]
     public bool SendsGroups { get; set; }
 
+    /// <summary>The app asks for a sign-in with a second step.</summary>
+    [BindProperty]
+    public bool RequireMfa { get; set; }
+
     [BindProperty]
     public string? RolesText { get; set; }
 
@@ -83,8 +87,8 @@ public class AccessModel : PageModel
             return NotFound();
         }
 
-        await _permissions.SavePolicyAsync(Id, Enum.IsDefined(RoleMode) ? RoleMode : RoleMode.MatIdentity, OpenToEveryone, Policy.CallsAllApps, SendsGroups, ct);
-        await LogAsync($"Roles by {(RoleMode == RoleMode.App ? "the app" : "MatIdentity")}, {(OpenToEveryone ? "open to everyone" : "only those it is given to")}{(SendsGroups ? ", sends groups" : string.Empty)}");
+        await _permissions.SavePolicyAsync(Id, Enum.IsDefined(RoleMode) ? RoleMode : RoleMode.MatIdentity, OpenToEveryone, Policy.CallsAllApps, SendsGroups, ct, RequireMfa);
+        await LogAsync($"Roles by {(RoleMode == RoleMode.App ? "the app" : "MatIdentity")}, {(OpenToEveryone ? "open to everyone" : "only those it is given to")}{(SendsGroups ? ", sends groups" : string.Empty)}{(RequireMfa ? ", second step required" : string.Empty)}");
         return Done("Saved. It takes effect at the next sign-in and at the next renewal of a token.");
     }
 
@@ -249,13 +253,14 @@ public class AccessModel : PageModel
             RoleMode = Policy.RoleMode;
             OpenToEveryone = Policy.OpenToEveryone;
             SendsGroups = Policy.SendsGroups;
+            RequireMfa = Policy.RequireMfa;
             RolesText = string.Join('\n', Roles.Select(r => $"{r.Key} {r.Label}"));
         }
 
         var givenGroups = Grants.Where(g => g.GroupId is not null).Select(g => g.GroupId!.Value).ToHashSet();
         var givenUsers = Grants.Where(g => g.UserId is not null).Select(g => g.UserId!.Value).ToHashSet();
         var groups = (await _groups.GetAllAsync(ct)).Where(g => !givenGroups.Contains(g.Group.Id)).Select(g => ($"g:{g.Group.Id}", $"Group: {g.Group.Name}"));
-        var people = (await _users.GetAllAsync(ct)).Where(u => !givenUsers.Contains(u.Id)).Select(u => ($"u:{u.Id}", $"{u.DisplayName} ({u.Username})"));
+        var people = (await _users.GetAllAsync(ct)).Where(u => !givenUsers.Contains(u.Id)).Select(u => ($"u:{u.Id}", $"{u.DisplayName} ({u.Email ?? u.Login})"));
         Candidates = groups.Concat(people).ToList();
         return true;
     }

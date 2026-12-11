@@ -1,5 +1,7 @@
+using MatIdentity.Core.Configuration;
 using MatIdentity.Core.Entities;
 using MatIdentity.Core.Data;
+using MatIdentity.Core.Users;
 using MatIdentity.Core.Security;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,20 +23,26 @@ public sealed class AuthService
 
     private readonly IPasswordHasher _passwordHasher;
     private readonly TimeProvider _time;
+    private readonly SystemConfigService _config;
 
-    public AuthService(MatIdentityDbContext db, IPasswordHasher passwordHasher, TimeProvider time)
+    public AuthService(MatIdentityDbContext db, IPasswordHasher passwordHasher, TimeProvider time, SystemConfigService config)
     {
         _db = db;
         _passwordHasher = passwordHasher;
         _time = time;
+        _config = config;
     }
 
-    public async Task<AuthenticationResult> AuthenticateAsync(string username, string password, CancellationToken ct = default)
-    {
-        // Generic message on purpose: never reveal whether the username exists.
-        const string invalidCredentials = "Incorrect username or password.";
+    /// <summary>The answer to a wrong sign-in, in the words of the field (with or without user names).</summary>
+    public static string InvalidCredentials(bool usernames)
+        => usernames ? "Wrong e-mail, username or password." : "Wrong e-mail or password.";
 
-        var user = await FindAsync(username, ct);
+    public async Task<AuthenticationResult> AuthenticateAsync(string login, string password, CancellationToken ct = default)
+    {
+        // Generic message on purpose: never reveal whether the account exists.
+        var invalidCredentials = InvalidCredentials((await _config.GetAsync(ct)).AllowUsernameSignIn);
+
+        var user = await FindAsync(login, ct);
 
         // Always verify (against a dummy hash when the user is unknown) to equalize timing.
         var passwordValid = _passwordHasher.Verify(password, user?.PasswordHash ?? DummyHash);
@@ -93,8 +101,8 @@ public sealed class AuthService
     }
 
     /// <summary>
-    /// The person behind what was typed into the field "Username": the user name as it is written, else the one user name or e-mail address that matches it
-    /// without regard to case (both are unique that way in practice; when two match, neither is guessed).
+    /// The person behind what was typed into the field "E-mail or username": with an "@" it is an e-mail address, without one a user name (only when the setting
+    /// allows signing in with it). Both are unique without regard to case, and a user name never has an "@", so one can never be taken for the other.
     /// </summary>
     public async Task<User?> FindAsync(string login, CancellationToken ct = default)
     {
@@ -104,13 +112,14 @@ public sealed class AuthService
             return null;
         }
 
-        if (await _db.Users.FirstOrDefaultAsync(u => u.Username == typed, ct) is { } exact)
+        var lower = typed.ToLowerInvariant();
+        if (AccountRules.LooksLikeEmail(typed))
         {
-            return exact;
+            return await _db.Users.FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == lower, ct);
         }
 
-        var lower = typed.ToLowerInvariant();
-        var matches = await _db.Users.Where(u => u.Username.ToLower() == lower || (u.Email != null && u.Email.ToLower() == lower)).Take(2).ToListAsync(ct);
-        return matches.Count == 1 ? matches[0] : null;
+        return (await _config.GetAsync(ct)).AllowUsernameSignIn
+            ? await _db.Users.FirstOrDefaultAsync(u => u.Username != null && u.Username.ToLower() == lower, ct)
+            : null;
     }
 }

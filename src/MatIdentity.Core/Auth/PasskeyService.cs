@@ -35,11 +35,13 @@ public sealed class PasskeyService
     public Task<Dictionary<long, int>> CountsAsync(CancellationToken ct = default)
         => _db.Passkeys.GroupBy(p => p.UserId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
 
-    public async Task AddAsync(long userId, string credentialId, byte[] publicKey, long signCount, Guid aaGuid, string name, CancellationToken ct = default)
+    /// <summary>Adds a passkey, or a security key (<paramref name="isSecurityKey"/>: only the second step after the password).</summary>
+    public async Task AddAsync(long userId, string credentialId, byte[] publicKey, long signCount, Guid aaGuid, string name, bool isSecurityKey = false, CancellationToken ct = default)
     {
         _db.Passkeys.Add(new Passkey
         {
             UserId = userId,
+            IsSecurityKey = isSecurityKey,
             CredentialId = credentialId,
             PublicKey = publicKey,
             SignCount = signCount,

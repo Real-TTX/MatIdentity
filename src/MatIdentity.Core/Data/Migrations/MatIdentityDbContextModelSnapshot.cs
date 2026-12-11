@@ -295,6 +295,9 @@ namespace MatIdentity.Core.Data.Migrations
                     b.Property<bool>("OpenToEveryone")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("RequireMfa")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("RoleMode")
                         .HasColumnType("INTEGER");
 
@@ -528,6 +531,9 @@ namespace MatIdentity.Core.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("RequireMfa")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("UpdateDate")
                         .HasColumnType("TEXT");
 
@@ -603,6 +609,9 @@ namespace MatIdentity.Core.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(1400)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsSecurityKey")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTime?>("LastUsedAt")
                         .HasColumnType("TEXT");
@@ -730,7 +739,6 @@ namespace MatIdentity.Core.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Username")
-                        .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("TEXT");
 
@@ -738,10 +746,6 @@ namespace MatIdentity.Core.Data.Migrations
 
                     b.HasIndex("Subject")
                         .IsUnique();
-
-                    b.HasIndex("Username")
-                        .IsUnique()
-                        .HasFilter("\"UpdateState\" <> 0");
 
                     b.ToTable("User", (string)null);
                 });

@@ -35,14 +35,13 @@ public class SetupModel : PageModel
 
     public class InputModel
     {
-        [Required(ErrorMessage = "Please choose a username.")]
-        [StringLength(128)]
-        [RegularExpression(@"^[A-Za-z0-9._@-]+$", ErrorMessage = "Only letters, digits and . _ @ - are allowed.")]
-        public string Username { get; set; } = "admin";
+        /// <summary>Optional: a short name to sign in with besides the e-mail address (never with an "@").</summary>
+        public string? Username { get; set; }
 
         [StringLength(256)]
         public string? DisplayName { get; set; } = "Administrator";
 
+        [Required(ErrorMessage = "Please enter your e-mail address.")]
         [StringLength(256)]
         [EmailAddress(ErrorMessage = "Please enter a valid e-mail address.")]
         public string? Email { get; set; }
@@ -73,13 +72,22 @@ public class SetupModel : PageModel
             ModelState.AddModelError("Input.Password", weak);
         }
 
+        foreach (var (field, message) in await _users.CheckAccountAsync(Input.Username, Input.Email, null, HttpContext.RequestAborted))
+        {
+            var key = field == "username" ? "Input.Username" : "Input.Email";
+            if (ModelState[key] is not { Errors.Count: > 0 })
+            {
+                ModelState.AddModelError(key, message);
+            }
+        }
+
         if (!ModelState.IsValid)
         {
             return Page();
         }
 
-        var username = Input.Username.Trim();
-        var user = await _users.CreateAsync(username, Input.DisplayName ?? username, Input.Email, Input.Password, UserRole.Admin, mustChangePassword: false, HttpContext.RequestAborted);
+        var username = MatIdentity.Core.Users.AccountRules.NormalizeUsername(Input.Username);
+        var user = await _users.CreateAsync(username, Input.DisplayName ?? username ?? "Administrator", Input.Email, Input.Password, UserRole.Admin, mustChangePassword: false, HttpContext.RequestAborted);
         _state.Completed = true;
 
         var session = await _sessions.CreateAsync(
@@ -89,7 +97,7 @@ public class SetupModel : PageModel
             HttpContext.RequestAborted);
         await HttpContext.SignInAsync(
             AuthConstants.CookieScheme,
-            PrincipalFactory.Build(user, session.Token),
+            PrincipalFactory.Build(user, session.Token, [SignInFlow.Amr.Password]),
             new AuthenticationProperties { IsPersistent = true });
 
         // The next step is to add the first app.

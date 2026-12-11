@@ -81,6 +81,10 @@ public class IndexModel : PageModel
 
         public bool AllowRegistration { get; set; }
 
+        public bool AllowUsernameSignIn { get; set; } = true;
+
+        public MfaScope MfaRequired { get; set; }
+
         public string? SmtpHost { get; set; }
 
         [Range(1, 65535, ErrorMessage = "Choose a port between 1 and 65535.")]
@@ -107,6 +111,8 @@ public class IndexModel : PageModel
             AccessTokenMinutes = config.AccessTokenMinutes,
             PasswordMinLength = config.PasswordMinLength,
             AllowRegistration = config.AllowRegistration,
+            AllowUsernameSignIn = config.AllowUsernameSignIn,
+            MfaRequired = config.MfaRequired,
             SmtpHost = config.SmtpHost,
             SmtpPort = config.SmtpPort,
             SmtpUsername = config.SmtpUsername,
@@ -138,6 +144,8 @@ public class IndexModel : PageModel
         config.AccessTokenMinutes = Input.AccessTokenMinutes;
         config.PasswordMinLength = Input.PasswordMinLength;
         config.AllowRegistration = Input.AllowRegistration;
+        config.AllowUsernameSignIn = Input.AllowUsernameSignIn;
+        config.MfaRequired = Enum.IsDefined(Input.MfaRequired) ? Input.MfaRequired : MfaScope.Off;
         if (!Relay.IsConfigured)
         {
             // MatSMTP fixes the mail; else the own server (an empty password keeps the stored one, an empty server switches mail off).

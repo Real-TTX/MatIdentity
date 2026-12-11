@@ -48,7 +48,8 @@ public class MatIdentityDbContext : DbContext
             e.ToTable("User");
             e.HasKey(x => x.Id);
             e.Property(x => x.Subject).HasMaxLength(64).IsRequired();
-            e.Property(x => x.Username).HasMaxLength(128).IsRequired();
+            e.Property(x => x.Username).HasMaxLength(128);
+            e.Ignore(x => x.Login);
             e.Property(x => x.DisplayName).HasMaxLength(256);
             e.Property(x => x.Email).HasMaxLength(256);
             e.Property(x => x.PasswordHash).HasMaxLength(512);
@@ -58,8 +59,8 @@ public class MatIdentityDbContext : DbContext
             e.Property(x => x.ExternalId).HasMaxLength(256);
             e.Property(x => x.Role).HasConversion<int>();
             e.HasIndex(x => x.Subject).IsUnique();
-            // Unique only among non-deleted rows, so a username can be reused after a soft delete.
-            e.HasIndex(x => x.Username).IsUnique().HasFilter("\"UpdateState\" <> 0");
+            // The user name and the e-mail address are unique without regard to case, among the rows that are not deleted: two indexes on lower(...) that EF Core
+            // cannot describe, so they are SQL of their own (UserIndexes, made by the migration LoginEmailAndMfa and checked at every start).
             e.HasQueryFilter(x => x.UpdateState != UpdateState.Deleted);
         });
 

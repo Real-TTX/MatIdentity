@@ -24,7 +24,7 @@ public sealed class ScimPeople(
     IHttpContextAccessor http)
 {
     /// <summary>The problem of a new password for a person (null: none, or no password).</summary>
-    public async Task<string?> CheckPasswordAsync(string? password, string userName, string? email, CancellationToken ct)
+    public async Task<string?> CheckPasswordAsync(string? password, string? userName, string? email, CancellationToken ct)
         => password is null ? null : PasswordPolicy.Check(password, (await config.GetAsync(ct)).PasswordMinLength, userName, email);
 
     /// <summary>
@@ -36,7 +36,7 @@ public sealed class ScimPeople(
 
     public async Task<User> CreateAsync(HttpContext context, UserInput input, string actor, CancellationToken ct)
     {
-        var displayName = input.DisplayName ?? input.UserName!;
+        var displayName = input.DisplayName ?? input.UserName ?? input.Email!.Split('@')[0];
         var invite = input.Password is null && input.Email is not null && input.Active != false;
         // Without a password nobody knows one until the person chooses one with the link of the invitation.
         var created = await users.CreateAsync(input.UserName!, displayName, input.Email, input.Password ?? AccountMailService.UnusablePassword(),
@@ -52,13 +52,13 @@ public sealed class ScimPeople(
             await permissions.ReplaceGrantsAsync(created.Id, null, grants, ct);
         }
 
-        await activity.WriteAsync(ActivityKind.PersonCreated, username: actor, ipAddress: Ip(), detail: created.Username + (created.Role == UserRole.Admin ? " (administrator)" : string.Empty) + ", SCIM", ct: ct);
+        await activity.WriteAsync(ActivityKind.PersonCreated, username: actor, ipAddress: Ip(), detail: created.Login + (created.Role == UserRole.Admin ? " (administrator)" : string.Empty) + ", SCIM", ct: ct);
         if (invite)
         {
             var linkBase = await Support.Authority.GetAsync(context, config, configuration);
             if (await accounts.InviteAsync(created, linkBase, actor, await SignInBranding.MailBrandAsync(context), ct) is null)
             {
-                await activity.WriteAsync(ActivityKind.InvitationSent, username: actor, ipAddress: Ip(), detail: created.Username, ct: ct);
+                await activity.WriteAsync(ActivityKind.InvitationSent, username: actor, ipAddress: Ip(), detail: created.Login, ct: ct);
             }
         }
 
@@ -69,10 +69,11 @@ public sealed class ScimPeople(
     {
         var active = input.Active ?? user.IsActive;
         var role = input.Administrator is { } administrator ? (administrator ? UserRole.Admin : UserRole.User) : user.Role;
-        await users.UpdateAsync(user.Id, input.DisplayName ?? input.UserName ?? user.Username, input.Email, role, active, input.Password, ct);
-        if (input.UserName is { } name && !string.Equals(name, user.Username, StringComparison.Ordinal))
+        await users.UpdateAsync(user.Id, input.DisplayName ?? input.UserName ?? user.DisplayName, input.Email, role, active, input.Password, ct);
+        if (input.UserNameGiven && !string.Equals(input.UserName, user.Username, StringComparison.Ordinal))
         {
-            await users.SetUsernameAsync(user.Id, name, ct);
+            // A userName that is the e-mail address leaves the person without a user name: the address signs them in.
+            await users.SetUsernameAsync(user.Id, input.UserName, ct);
         }
 
         await users.SetExternalIdAsync(user.Id, input.ExternalId, ct);
@@ -88,7 +89,7 @@ public sealed class ScimPeople(
             await revoker.RevokeForSubjectAsync(user.Subject, ct);
         }
 
-        await activity.WriteAsync(ActivityKind.PersonChanged, username: actor, ipAddress: Ip(), detail: user.Username + ", SCIM", ct: ct);
+        await activity.WriteAsync(ActivityKind.PersonChanged, username: actor, ipAddress: Ip(), detail: user.Login + ", SCIM", ct: ct);
     }
 
     public async Task DeleteAsync(User user, string actor, CancellationToken ct)
@@ -98,7 +99,7 @@ public sealed class ScimPeople(
         await revoker.RevokeForSubjectAsync(user.Subject, ct);
         await permissions.RemoveUserAsync(user.Id, ct);
         await users.DeleteAsync(user.Id, ct);
-        await activity.WriteAsync(ActivityKind.PersonDeleted, username: actor, ipAddress: Ip(), detail: user.Username + ", SCIM", ct: ct);
+        await activity.WriteAsync(ActivityKind.PersonDeleted, username: actor, ipAddress: Ip(), detail: user.Login + ", SCIM", ct: ct);
     }
 
     private string? Ip() => http.HttpContext?.Connection.RemoteIpAddress?.ToString();

@@ -41,12 +41,23 @@ public static class OidcEndpoints
         app.MapMethods("/connect/logout", [HttpMethods.Get, HttpMethods.Post], LogoutAsync).AllowAnonymous().DisableAntiforgery();
     }
 
-    private static async Task<IResult> AuthorizeAsync(HttpContext http, UserService users, ActivityService activity, PermissionService permissions, SessionService sessions)
+    /// <summary>The value of <c>acr_values</c> (and of <c>acr</c>) for a sign-in with a second step.</summary>
+    public const string AcrMfa = "mfa";
+
+    private static async Task<IResult> AuthorizeAsync(HttpContext http, UserService users, ActivityService activity, PermissionService permissions, SessionService sessions,
+        MfaPolicyService mfa, TwoFactorService twoFactor, TimeProvider time)
     {
         var request = http.GetOpenIddictServerRequest() ?? throw new InvalidOperationException("The OpenID Connect request cannot be retrieved.");
         var cookie = await http.AuthenticateAsync(AuthConstants.CookieScheme);
         var forceLogin = request.HasPromptValue(PromptValues.Login);
         var user = cookie.Succeeded && cookie.Principal.GetUserId() is { } id ? await users.GetAsync(id, http.RequestAborted) : null;
+
+        // max_age: a sign-in older than that (or one whose time is unknown) is not good enough; the person signs in again.
+        if (user is not null && request.MaxAge is { } maxAge
+            && (cookie.Principal!.GetAuthTime() is not { } authTime || time.GetUtcNow().ToUnixTimeSeconds() - authTime > maxAge))
+        {
+            forceLogin = true;
+        }
 
         if (user is null || !user.IsActive || forceLogin)
         {
@@ -55,11 +66,8 @@ public static class OidcEndpoints
                 return Forbid(Errors.LoginRequired, "The user is not signed in.");
             }
 
-            // Back here after the sign-in, without prompt=login (else the form would come again and again).
-            var parameters = (http.Request.HasFormContentType ? http.Request.Form.ToList() : http.Request.Query.ToList())
-                .Where(p => p.Key != Parameters.Prompt)
-                .ToList();
-            var returnUrl = http.Request.PathBase + http.Request.Path + QueryString.Create(parameters);
+            // Back here after the sign-in, without prompt=login and max_age (else the form would come again and again).
+            var returnUrl = RequestUrl(http, Parameters.Prompt, Parameters.MaxAge);
             return Results.Redirect("/Account/Login?returnUrl=" + Uri.EscapeDataString(returnUrl) + (forceLogin ? "&force=true" : string.Empty));
         }
 
@@ -71,7 +79,29 @@ public static class OidcEndpoints
             return Results.Redirect("/Account/NoAccess?app=" + Uri.EscapeDataString(request.ClientId ?? string.Empty));
         }
 
-        var identity = BuildIdentity(user, request.GetScopes(), decision);
+        // A second step: required of the person (the setting, a group), asked for by the rules of the app, or by the app itself (acr_values=mfa).
+        var wantsMfa = (request.AcrValues ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(AcrMfa, StringComparer.Ordinal)
+                       || await mfa.IsRequiredAsync(user, http.RequestAborted) || await mfa.AppRequiresAsync(request.ClientId, http.RequestAborted);
+        if (wantsMfa && !cookie.Principal!.UsedMfa())
+        {
+            if (request.HasPromptValue(PromptValues.None))
+            {
+                return Forbid(Errors.InteractionRequired, "A sign-in with a second step is required.");
+            }
+
+            var back = RequestUrl(http, Parameters.Prompt);
+            if (!await twoFactor.NeedsSecondStepAsync(user, http.RequestAborted))
+            {
+                // None yet: the person sets one up first (that counts as the second step of this sign-in) and comes back here.
+                return Results.Redirect("/Account/Security?required=true&returnUrl=" + Uri.EscapeDataString(back));
+            }
+
+            // Signed in with the password alone: the second step now (step-up), as after the password; the new sign-in replaces this one.
+            await SignInFlow.BeginSecondStepAsync(http, user, cookie.Properties?.IsPersistent ?? false, cookie.Principal!.GetAmr());
+            return Results.Redirect("/Account/TwoFactor?returnUrl=" + Uri.EscapeDataString(back));
+        }
+
+        var identity = BuildIdentity(user, request.GetScopes(), decision, cookie.Principal!.GetAmr(), cookie.Principal!.GetAuthTime());
         // The session at MatIdentity (sid): the app hears of its end through its back-channel address, and it knows which of its sessions is meant.
         if (cookie.Principal?.GetSessionToken() is { } sessionToken)
         {
@@ -137,7 +167,10 @@ public static class OidcEndpoints
                 return Forbid(Errors.InvalidGrant, "The app is no longer given to this person.");
             }
 
-            var identity = BuildIdentity(user, result.Principal.GetScopes(), decision);
+            // How and when the person signed in stays what it was at the sign-in (a renewal is no new sign-in).
+            var amr = result.Principal.GetClaims(Claims.AuthenticationMethodReference);
+            var authTime = long.TryParse(result.Principal.GetClaim(Claims.AuthenticationTime), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var t) ? t : (long?)null;
+            var identity = BuildIdentity(user, result.Principal.GetScopes(), decision, amr.Length > 0 ? amr : [SignInFlow.Amr.Password], authTime);
             identity.SetClaim(SessionIdClaim, result.Principal.GetClaim(SessionIdClaim));
             identity.SetResources(result.Principal.GetResources());
             identity.SetDestinations(Destinations);
@@ -167,7 +200,11 @@ public static class OidcEndpoints
         if (result.Principal.HasScope(Scopes.Profile))
         {
             claims[Claims.Name] = user.DisplayName;
-            claims[Claims.PreferredUsername] = user.Username;
+            // Only when the person has a user name (the e-mail address is the claim email).
+            if (user.Username is { } username)
+            {
+                claims[Claims.PreferredUsername] = username;
+            }
         }
 
         if (result.Principal.HasScope(Scopes.Email) && !string.IsNullOrEmpty(user.Email))
@@ -239,13 +276,22 @@ public static class OidcEndpoints
     /// (<c>entitlements</c>) and the quotas (<c>mat_quotas</c>); none of the three when the app decides the roles itself. The names of the person's groups
     /// (<c>groups</c>) whoever decides the roles, when the rules of the app send them.
     /// </summary>
-    internal static ClaimsIdentity BuildIdentity(User user, ImmutableArray<string> scopes, AccessDecision decision)
+    internal static ClaimsIdentity BuildIdentity(User user, ImmutableArray<string> scopes, AccessDecision decision, IEnumerable<string> amr, long? authTime)
     {
         var identity = new ClaimsIdentity(TokenValidationParameters.DefaultAuthenticationType, Claims.Name, Claims.Role);
         identity.SetClaim(Claims.Subject, user.Subject)
             .SetClaim(Claims.Name, user.DisplayName)
             .SetClaim(Claims.PreferredUsername, user.Username)
             .SetClaim(Claims.Email, user.Email);
+
+        // How the person signed in (RFC 8176: pwd, otp, hwk, user, mfa), its level (acr: mfa or pwd) and when (auth_time): an app can see a second step was used.
+        var methods = SignInFlow.WithMfa(amr);
+        identity.SetClaims(Claims.AuthenticationMethodReference, [.. methods]);
+        identity.SetClaim(Claims.AuthenticationContextReference, SignInFlow.Acr(methods));
+        if (authTime is { } signedInAt)
+        {
+            identity.AddClaim(new Claim(Claims.AuthenticationTime, signedInAt.ToString(System.Globalization.CultureInfo.InvariantCulture), ClaimValueTypes.Integer64));
+        }
         if (!string.IsNullOrEmpty(user.Email))
         {
             // True once the person followed a link sent to the address (a confirmation, an invitation or a password reset).
@@ -287,6 +333,7 @@ public static class OidcEndpoints
                 yield break;
 
             case Claims.Subject:
+            case Claims.AuthenticationMethodReference or Claims.AuthenticationContextReference or Claims.AuthenticationTime:
                 yield return OpenIddictConstants.Destinations.AccessToken;
                 yield return OpenIddictConstants.Destinations.IdentityToken;
                 yield break;
@@ -296,7 +343,9 @@ public static class OidcEndpoints
                 yield return OpenIddictConstants.Destinations.IdentityToken;
                 yield break;
 
+            // In the access token too: an API called with a bearer token (an app on a phone, a desktop app, another app) links people by the address.
             case Claims.Email or Claims.EmailVerified when principal.HasScope(Scopes.Email):
+                yield return OpenIddictConstants.Destinations.AccessToken;
                 yield return OpenIddictConstants.Destinations.IdentityToken;
                 yield break;
 
@@ -309,6 +358,15 @@ public static class OidcEndpoints
             default:
                 yield break;
         }
+    }
+
+    /// <summary>The address of this request with its parameters (from the query or the form), without <paramref name="leaveOut"/>: where to come back to.</summary>
+    private static string RequestUrl(HttpContext http, params string[] leaveOut)
+    {
+        var parameters = (http.Request.HasFormContentType ? http.Request.Form.ToList() : http.Request.Query.ToList())
+            .Where(p => !leaveOut.Contains(p.Key, StringComparer.Ordinal))
+            .ToList();
+        return http.Request.PathBase + http.Request.Path + QueryString.Create(parameters);
     }
 
     private static IResult Forbid(string error, string description)

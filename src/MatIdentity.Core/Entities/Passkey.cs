@@ -26,4 +26,10 @@ public class Passkey : AuditableEntity
     public Guid AaGuid { get; set; }
 
     public DateTime? LastUsedAt { get; set; }
+
+    /// <summary>
+    /// A security key that is only the second step after the password (not resident, user verification preferred, so a FIDO U2F key or one without a PIN works);
+    /// false: a passkey, which also signs in alone.
+    /// </summary>
+    public bool IsSecurityKey { get; set; }
 }

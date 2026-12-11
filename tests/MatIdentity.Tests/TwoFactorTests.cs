@@ -110,7 +110,7 @@ public sealed partial class TwoFactorTests
     private async Task<(User User, string Secret, IReadOnlyList<string> Recovery)> PersonWithAuthenticatorAsync(string username)
     {
         using var scope = _site.Services.CreateScope();
-        var user = await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(username, username, null, "Person-Pass-1", UserRole.User);
+        var user = await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(username, username, username + "@example.test", "Person-Pass-1", UserRole.User);
         var twoFactor = scope.ServiceProvider.GetRequiredService<TwoFactorService>();
         var secret = await twoFactor.BeginSetupAsync(user.Id);
         // The step before now: the code of the setup must not block the code of the sign-in that follows.

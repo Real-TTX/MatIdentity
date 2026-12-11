@@ -20,6 +20,9 @@ public class Group : AuditableEntity
     /// <summary>The id a SCIM client keeps for the group (<c>externalId</c>).</summary>
     public string? ExternalId { get; set; }
 
+    /// <summary>Its members have to use a second step (they set one up at their next sign-in).</summary>
+    public bool RequireMfa { get; set; }
+
     public ICollection<GroupMember> Members { get; set; } = new List<GroupMember>();
 }
 
@@ -53,6 +56,9 @@ public class AppPolicy : AuditableEntity
 
     /// <summary>The tokens of a person carry the names of their groups (claim <c>groups</c>, with the scope <c>roles</c>), whoever decides the roles.</summary>
     public bool SendsGroups { get; set; }
+
+    /// <summary>The app asks for a second step: a person gets in only with a sign-in that used one (as if it sent <c>acr_values=mfa</c>).</summary>
+    public bool RequireMfa { get; set; }
 }
 
 /// <summary>A role of an app, as the app announces it in its MatApiDefinition or as an administrator writes it down. The order matters: the first is the most powerful.</summary>

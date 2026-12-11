@@ -67,7 +67,7 @@ public sealed class IdentityFactory : WebApplicationFactory<Program>
     }
 
     /// <summary>Signs the development account in through the form (with its anti-forgery token) and returns where the form sends the browser.</summary>
-    public static async Task<string> SignInAsync(HttpClient browser, string loginUrl, string username = DevAccount.Username, string password = DevAccount.Password)
+    public static async Task<string> SignInAsync(HttpClient browser, string loginUrl, string username = DevAccount.Email, string password = DevAccount.Password)
     {
         var form = await browser.GetStringAsync(loginUrl);
         var token = Regex.Match(form, @"name=""__RequestVerificationToken"" type=""hidden"" value=""([^""]+)""").Groups[1].Value;

@@ -3,7 +3,7 @@
 @{
     ViewData["Title"] = Model.IsEdit ? "Edit person" : "New person";
     ViewData["PageSub"] = Model.IsEdit ? "Change the name, the e-mail, the role or the password." : "Creates an account that signs in to all apps.";
-    ViewData["Crumbs"] = Crumbs.Of(("People", "/Users"), (Model.IsEdit ? Model.Input.Username : "New person", null));
+    ViewData["Crumbs"] = Crumbs.Of(("People", "/Users"), (Model.IsEdit ? Model.Input.Email ?? Model.Input.Username ?? Model.Input.DisplayName ?? "Person" : "New person", null));
     ViewData["Width"] = "narrow";
     var pwHint = Model.IsEdit ? "Leave blank to keep the current password. A new one signs the person out everywhere." : $"At least {Model.MinPasswordLength} characters, not the user name.";
 }
@@ -27,16 +27,16 @@
     <div class="mat-card">
         <div class="mat-card__body">
             <div class="mat-form__grid">
-                <mat-field label="Username" asp-for="Input.Username" required="true">
-                    <input asp-for="Input.Username" class="mat-input" autocomplete="off" readonly="@Model.IsEdit" required data-msg-required="Please enter a username." />
+                <mat-field label="E-mail" asp-for="Input.Email" required="true" hint="@(Model.MailAvailable && !Model.IsEdit ? "The person signs in with it, and the apps link the account by it. The invitation goes there." : "The person signs in with it, and the apps link the account by it.")">
+                    <input asp-for="Input.Email" type="email" class="mat-input" autocomplete="off" required data-msg-required="Please enter an e-mail address." data-msg-type="Please enter a valid e-mail address." />
                 </mat-field>
 
                 <mat-field label="Display name" asp-for="Input.DisplayName" required="true">
                     <input asp-for="Input.DisplayName" class="mat-input" required data-msg-required="Please enter a display name." />
                 </mat-field>
 
-                <mat-field label="E-mail" asp-for="Input.Email" hint="@(Model.MailAvailable && !Model.IsEdit ? "An app links an existing account by it. The invitation goes there." : "Optional. An app links an existing account by it.")">
-                    <input asp-for="Input.Email" type="email" class="mat-input" autocomplete="off" data-msg-type="Please enter a valid e-mail address." />
+                <mat-field label="Username" asp-for="Input.Username" hint="Optional: a short name to sign in with instead of the e-mail address. Letters, digits and . _ - (no @@).">
+                    <input asp-for="Input.Username" class="mat-input" autocomplete="off" pattern="[A-Za-z0-9._\-]+" data-msg-pattern="Use letters, digits and . _ - (no @@)." />
                 </mat-field>
 
                 <mat-field label="Role" asp-for="Input.Role" hint="An administrator manages MatIdentity; the apps see the role as admin or user.">
@@ -138,10 +138,10 @@
     </div>
 }
 
-@if (Model.IsEdit && Model.MailAvailable && !string.IsNullOrEmpty(Model.Input.Email))
+@if (Model.IsEdit && !string.IsNullOrEmpty(Model.Input.Email))
 {
     <div class="mat-card">
-        <div class="mat-card__head"><icon name="mail" /><span class="mat-card__title">Mail</span></div>
+        <div class="mat-card__head"><icon name="mail" /><span class="mat-card__title">E-mail</span></div>
         <div class="mat-card__body mat-stack">
             <p>
                 @Model.Input.Email
@@ -152,14 +152,21 @@
                 }
             </p>
             <div class="mat-btn-row mat-btn-row--plain">
-                @if (Model.InvitationOpen)
+                @if (!Model.EmailVerified)
+                {
+                    <form method="post" asp-page-handler="ConfirmEmail" data-confirm="Mark @Model.Input.Email as confirmed? Do it only when you know the address is this person's: apps then link accounts by it." data-confirm-ok="Mark as confirmed">
+                        <input type="hidden" name="id" value="@Model.Input.Id" />
+                        <button type="submit" class="mat-btn mat-btn--secondary"><icon name="check" /><span>Mark as confirmed</span></button>
+                    </form>
+                }
+                @if (Model.MailAvailable && Model.InvitationOpen)
                 {
                     <form method="post" asp-page-handler="Invite">
                         <input type="hidden" name="id" value="@Model.Input.Id" />
                         <button type="submit" class="mat-btn mat-btn--secondary"><icon name="mail" /><span>Send the invitation again</span></button>
                     </form>
                 }
-                else
+                else if (Model.MailAvailable)
                 {
                     <form method="post" asp-page-handler="SendReset">
                         <input type="hidden" name="id" value="@Model.Input.Id" />

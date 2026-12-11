@@ -22,7 +22,45 @@ public static class SignInFlow
     /// <summary>Wrong codes in a row before the person has to start with the password again.</summary>
     public const int MaxSecondStepAttempts = 5;
 
-    public static async Task CompleteAsync(HttpContext http, User user, bool remember, string? how)
+    /// <summary>The methods of a sign-in (RFC 8176), as the tokens carry them in <c>amr</c>.</summary>
+    public static class Amr
+    {
+        public const string Password = "pwd";
+
+        /// <summary>A code: of the authenticator app, or a recovery code.</summary>
+        public const string Otp = "otp";
+
+        /// <summary>A key: a security key or a passkey (proof of a private key on a device).</summary>
+        public const string HardwareKey = "hwk";
+
+        /// <summary>The person was there and verified (fingerprint, face, PIN of a passkey).</summary>
+        public const string User = "user";
+
+        /// <summary>More than one factor.</summary>
+        public const string Mfa = "mfa";
+    }
+
+    /// <summary>
+    /// The methods of a sign-in, with <c>mfa</c> added when they are two factors: something known (the password) and something held (a code or a key), or a passkey
+    /// with user verification (a key and a fingerprint or PIN).
+    /// </summary>
+    public static IReadOnlyList<string> WithMfa(IEnumerable<string> methods)
+    {
+        var all = methods.Distinct(StringComparer.Ordinal).Where(m => m != Amr.Mfa).ToList();
+        var held = all.Contains(Amr.Otp) || all.Contains(Amr.HardwareKey);
+        var known = all.Contains(Amr.Password) || all.Contains(Amr.User);
+        if (held && known)
+        {
+            all.Add(Amr.Mfa);
+        }
+
+        return all;
+    }
+
+    /// <summary>The value of <c>acr</c>: <c>mfa</c> for a sign-in with two factors, else <c>pwd</c> (MatIdentity's two levels; an app asks with <c>acr_values=mfa</c>).</summary>
+    public static string Acr(IEnumerable<string> amr) => amr.Contains(Amr.Mfa) ? "mfa" : "pwd";
+
+    public static async Task CompleteAsync(HttpContext http, User user, bool remember, string? how, IEnumerable<string> amr)
     {
         var services = http.RequestServices;
         var sessions = services.GetRequiredService<SessionService>();
@@ -36,7 +74,7 @@ public static class SignInFlow
 
         var ip = http.Connection.RemoteIpAddress?.ToString();
         var session = await sessions.CreateAsync(user.Id, http.Request.Headers.UserAgent.ToString(), ip, http.RequestAborted);
-        await http.SignInAsync(AuthConstants.CookieScheme, PrincipalFactory.Build(user, session.Token), new AuthenticationProperties { IsPersistent = remember });
+        await http.SignInAsync(AuthConstants.CookieScheme, PrincipalFactory.Build(user, session.Token, WithMfa(amr)), new AuthenticationProperties { IsPersistent = remember });
         await http.SignOutAsync(TwoFactorScheme);
         services.GetRequiredService<IMemoryCache>().Remove(AttemptsKey(user.Id));
         await services.GetRequiredService<AuthService>().ClearFailuresAsync(user.Id, http.RequestAborted);
@@ -49,26 +87,40 @@ public static class SignInFlow
     /// </summary>
     public static async Task RenewCookieAsync(HttpContext http, User user)
     {
-        var current = await http.AuthenticateAsync(AuthConstants.CookieScheme);
-        await http.SignInAsync(AuthConstants.CookieScheme, PrincipalFactory.Build(user, http.User.GetSessionToken() ?? string.Empty),
-            new AuthenticationProperties { IsPersistent = current.Properties?.IsPersistent ?? false });
+        await RenewCookieAsync(http, user, addAmr: null);
     }
 
-    /// <summary>Remembers that the password of <paramref name="user"/> was right; the second step is next.</summary>
-    public static Task BeginSecondStepAsync(HttpContext http, User user, bool remember)
+    /// <summary>
+    /// The cookie again, with <paramref name="addAmr"/> added to how the person signed in: they set up their first second step (an authenticator app confirmed with
+    /// a code, a key), so the sign-in they are in counts as one with two factors (else a required second step would ask for it again at once).
+    /// </summary>
+    public static async Task RenewCookieAsync(HttpContext http, User user, IEnumerable<string>? addAmr)
     {
-        var identity = new ClaimsIdentity(
-            [new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()), new Claim(RememberClaim, remember ? "true" : "false")],
-            TwoFactorScheme);
-        return http.SignInAsync(TwoFactorScheme, new ClaimsPrincipal(identity));
+        var current = await http.AuthenticateAsync(AuthConstants.CookieScheme);
+        var previous = current.Principal ?? http.User;
+        var amr = addAmr is null ? previous.GetAmr() : WithMfa(previous.GetAmr().Concat(addAmr));
+        var principal = PrincipalFactory.Build(user, previous.GetSessionToken() ?? string.Empty, amr, previous.GetAuthTime());
+        await http.SignInAsync(AuthConstants.CookieScheme, principal, new AuthenticationProperties { IsPersistent = current.Properties?.IsPersistent ?? false });
+        http.User = principal;
     }
 
-    /// <summary>Whose password was right (and whether to stay signed in), or null when the five minutes are over or nobody started.</summary>
-    public static async Task<(long UserId, bool Remember)?> PendingAsync(HttpContext http)
+    /// <summary>
+    /// Remembers that the first step of <paramref name="user"/> is done (<paramref name="amr"/>: the password; or, when an app asks for a second step of a person signed in
+    /// already, how they signed in then); the second step is next.
+    /// </summary>
+    public static Task BeginSecondStepAsync(HttpContext http, User user, bool remember, IEnumerable<string>? amr = null)
+    {
+        var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, user.Id.ToString()), new(RememberClaim, remember ? "true" : "false") };
+        claims.AddRange((amr ?? [Amr.Password]).Distinct(StringComparer.Ordinal).Select(m => new Claim(AuthConstants.AmrClaim, m)));
+        return http.SignInAsync(TwoFactorScheme, new ClaimsPrincipal(new ClaimsIdentity(claims, TwoFactorScheme)));
+    }
+
+    /// <summary>Whose first step was right (whether to stay signed in, and how), or null when the five minutes are over or nobody started.</summary>
+    public static async Task<PendingSignIn?> PendingAsync(HttpContext http)
     {
         var result = await http.AuthenticateAsync(TwoFactorScheme);
         return result.Succeeded && long.TryParse(result.Principal.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
-            ? (id, result.Principal.FindFirstValue(RememberClaim) == "true")
+            ? new PendingSignIn(id, result.Principal.FindFirstValue(RememberClaim) == "true", result.Principal.GetAmr())
             : null;
     }
 
@@ -90,3 +142,6 @@ public static class SignInFlow
 
     private static string AttemptsKey(long userId) => "second-step-attempts:" + userId;
 }
+
+/// <summary>A sign-in between its first and its second step: whose, whether to stay signed in, and the methods so far.</summary>
+public sealed record PendingSignIn(long UserId, bool Remember, IReadOnlyList<string> Amr);

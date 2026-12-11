@@ -66,7 +66,7 @@ public sealed class BackchannelLogoutTests
         long id;
         using (var scope = _site.Services.CreateScope())
         {
-            var person = await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync("leaving", "Leaving", null, "Person-Pass-1", Core.Entities.UserRole.User);
+            var person = await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync("leaving", "Leaving", "leaving@example.test", "Person-Pass-1", Core.Entities.UserRole.User);
             (subject, id) = (person.Subject, person.Id);
         }
 

@@ -46,12 +46,13 @@ public class RegisterModel : PageModel
 
     public int MinPasswordLength { get; private set; } = PasswordPolicy.Floor;
 
+    /// <summary>People may sign in with a user name: the form offers one (optional).</summary>
+    public bool UsernamesAllowed { get; private set; }
+
     public class InputModel
     {
-        [Required(ErrorMessage = "Please choose a username.")]
-        [StringLength(128)]
-        [RegularExpression(@"^[A-Za-z0-9._@-]+$", ErrorMessage = "Only letters, digits and . _ @ - are allowed.")]
-        public string Username { get; set; } = string.Empty;
+        /// <summary>Optional (only offered when people may sign in with a user name); never with an "@".</summary>
+        public string? Username { get; set; }
 
         [StringLength(256)]
         public string? DisplayName { get; set; }
@@ -84,7 +85,13 @@ public class RegisterModel : PageModel
             ModelState.AddModelError("Input.Password", weak);
         }
 
-        if (!string.IsNullOrWhiteSpace(Input.Username) && await _users.UsernameExistsAsync(Input.Username.Trim(), null, ct))
+        // The user name: its rules, and whether it is taken (that a name is taken may show; whether an address has an account may not, see below).
+        var username = UsernamesAllowed ? AccountRules.NormalizeUsername(Input.Username) : null;
+        if (AccountRules.CheckUsername(username) is { } badName)
+        {
+            ModelState.AddModelError("Input.Username", badName);
+        }
+        else if (username is not null && await _users.UsernameExistsAsync(username, null, ct))
         {
             ModelState.AddModelError("Input.Username", "This username is taken. Choose another one.");
         }
@@ -94,11 +101,11 @@ public class RegisterModel : PageModel
             return Page();
         }
 
-        var displayName = string.IsNullOrWhiteSpace(Input.DisplayName) ? Input.Username.Trim() : Input.DisplayName.Trim();
+        var displayName = string.IsNullOrWhiteSpace(Input.DisplayName) ? username ?? Input.Email.Trim().Split('@')[0] : Input.DisplayName.Trim();
         var brand = (await SignInBranding.ResolveAsync(HttpContext))?.Info;
-        if (await _accounts.RegisterAsync(Input.Username.Trim(), displayName, Input.Email.Trim(), Input.Password, linkBase, brand, ct) is { } user)
+        if (await _accounts.RegisterAsync(username, displayName, Input.Email.Trim(), Input.Password, linkBase, brand, ct) is { } user)
         {
-            await _activity.WriteAsync(ActivityKind.PersonCreated, user, ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(), detail: user.Username + " (registered, not confirmed)", ct: ct);
+            await _activity.WriteAsync(ActivityKind.PersonCreated, user, ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(), detail: user.Login + " (registered, not confirmed)", ct: ct);
         }
 
         // The same answer when the address is known already: nobody learns which addresses have an account.
@@ -111,6 +118,7 @@ public class RegisterModel : PageModel
     {
         var config = await _config.GetAsync(HttpContext.RequestAborted);
         MinPasswordLength = config.PasswordMinLength;
+        UsernamesAllowed = config.AllowUsernameSignIn;
         return config.AllowRegistration ? await ForgotModel.LinkBaseAsync(HttpContext, _mail, _config, _configuration) : null;
     }
 

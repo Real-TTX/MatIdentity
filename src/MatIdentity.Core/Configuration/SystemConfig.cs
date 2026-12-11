@@ -23,6 +23,14 @@ public sealed class SystemConfig
     /// <summary>People may create their own account (/Account/Register); off by default. Needs mail and the public address: the account works after the address is confirmed.</summary>
     public bool AllowRegistration { get; set; }
 
+    /// <summary>
+    /// A person may sign in with their user name as well as with their e-mail address (on by default). Off: the field asks for the e-mail address only.
+    /// </summary>
+    public bool AllowUsernameSignIn { get; set; } = true;
+
+    /// <summary>Who has to use a second step (an authenticator app, a security key or a passkey); groups and apps can ask for it as well.</summary>
+    public MfaScope MfaRequired { get; set; } = MfaScope.Off;
+
     /// <summary>The shortest password a person may choose (8 to 128).</summary>
     public int PasswordMinLength { get; set; } = 8;
 
@@ -41,4 +49,17 @@ public sealed class SystemConfig
 
     /// <summary><c>none</c>, <c>starttls</c> or <c>tls</c>.</summary>
     public string SmtpTls { get; set; } = "starttls";
+}
+
+/// <summary>Who has to use a second step (<see cref="SystemConfig.MfaRequired"/>).</summary>
+public enum MfaScope
+{
+    /// <summary>Nobody (unless a group or an app asks for it).</summary>
+    Off = 0,
+
+    /// <summary>The administrators of MatIdentity.</summary>
+    Admins = 1,
+
+    /// <summary>Everybody.</summary>
+    Everyone = 2,
 }

@@ -15,15 +15,15 @@
 
     @if (Model.Sent)
     {
-        <div class="mat-alert mat-alert--success" role="status"><icon name="mail" /><div class="mat-alert__body">If there is an account with an e-mail address for this name, the link is on its way.</div></div>
+        <div class="mat-alert mat-alert--success" role="status"><icon name="mail" /><div class="mat-alert__body">If there is an account for what you entered, the link is on its way to its e-mail address.</div></div>
     }
     else
     {
         <form method="post" class="mat-form" novalidate>
             <input type="hidden" asp-for="ReturnUrl" />
             <partial name="_ValidationSummary" />
-            <mat-field label="Username or e-mail" asp-for="Login">
-                <input asp-for="Login" class="mat-input" autocomplete="username" autofocus required data-msg-required="Please enter your username or e-mail." />
+            <mat-field label="@Model.LoginLabel" asp-for="Login">
+                <input asp-for="Login" class="mat-input" autocomplete="username" autofocus required data-msg-required="Please enter your @Model.LoginLabel.ToLowerInvariant()." />
             </mat-field>
             <div class="mat-btn-row mat-btn-row--plain">
                 <button type="submit" class="mat-btn mat-btn--primary mat-btn--block"><icon name="mail" /><span>Send the link</span></button>

@@ -4,8 +4,8 @@
     Layout = "_SignIn";
     ViewData["Title"] = "Second step";
     var lead = Model.HasAuthenticator
-        ? "Enter the code of your authenticator app" + (Model.HasPasskey ? ", or use your passkey." : ".")
-        : Model.HasRecoveryCodes ? "Use your passkey, or one of your recovery codes." : "Use your passkey.";
+        ? "Enter the code of your authenticator app" + (Model.HasPasskey ? ", or use your security key or passkey." : ".")
+        : Model.HasRecoveryCodes ? "Use your security key or passkey, or one of your recovery codes." : "Use your security key or passkey.";
 }
 
 <div class="mat-auth__card">
@@ -23,7 +23,7 @@
     @if (Model.HasPasskey)
     {
         <div class="mat-stack">
-            <button type="button" class="mat-btn mat-btn--primary mat-btn--block" data-passkey-signin="second-step" data-return-url="@Model.ReturnUrl"><icon name="key" /><span>Use a passkey</span></button>
+            <button type="button" class="mat-btn mat-btn--primary mat-btn--block" data-passkey-signin="second-step" data-return-url="@Model.ReturnUrl"><icon name="key" /><span>Use a security key or passkey</span></button>
             <div class="mat-alert mat-alert--danger" role="alert" data-passkey-error hidden><icon name="x-circle" /><div class="mat-alert__body"></div></div>
         </div>
     }
@@ -43,7 +43,7 @@
     }
     else
     {
-        <p class="mat-hint">No passkey at hand? An administrator can reset your second step.</p>
+        <p class="mat-hint">No key at hand? An administrator can reset your second step.</p>
     }
 
     <a class="mat-btn mat-btn--ghost mat-btn--block" href="@Model.CancelUrl">Cancel</a>

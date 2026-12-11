@@ -14,7 +14,7 @@ public class IndexModel : PageModel
 {
     private const int PageSize = 15;
     private static readonly StringComparison Ic = StringComparison.OrdinalIgnoreCase;
-    private static readonly string[] SortKeys = ["username", "name", "role", "login"];
+    private static readonly string[] SortKeys = ["email", "username", "name", "role", "login"];
 
     private readonly UserService _userService;
     private readonly SessionService _sessions;
@@ -44,6 +44,9 @@ public class IndexModel : PageModel
     /// <summary>The people whose invitation is still open.</summary>
     public IReadOnlySet<long> Invited { get; private set; } = new HashSet<long>();
 
+    /// <summary>How many accounts have no e-mail address (made before it was required): the page asks for one.</summary>
+    public int WithoutEmail { get; private set; }
+
     [TempData] public string? StatusMessage { get; set; }
     [TempData] public bool IsError { get; set; }
 
@@ -54,7 +57,9 @@ public class IndexModel : PageModel
         Invited = await _accounts.OpenInvitationsAsync(HttpContext.RequestAborted);
         var q = ListQuery.Text(Request, "q");
         var role = ListQuery.Text(Request, "role");
-        var sort = ListQuery.Text(Request, "sort") is { } s && SortKeys.Contains(s) ? s : "username";
+        var email = ListQuery.Text(Request, "email") == "missing" ? "missing" : null;
+        WithoutEmail = all.Count(u => string.IsNullOrEmpty(u.Email));
+        var sort = ListQuery.Text(Request, "sort") is { } s && SortKeys.Contains(s) ? s : "email";
         var descending = ListQuery.Descending(Request, defaultDescending: sort == "login");
 
         IEnumerable<User> query = all;
@@ -67,9 +72,14 @@ public class IndexModel : PageModel
             role = null;
         }
 
+        if (email is not null)
+        {
+            query = query.Where(u => string.IsNullOrEmpty(u.Email));
+        }
+
         if (q is not null)
         {
-            query = query.Where(u => u.Username.Contains(q, Ic) || u.DisplayName.Contains(q, Ic) || (u.Email != null && u.Email.Contains(q, Ic)));
+            query = query.Where(u => (u.Username?.Contains(q, Ic) ?? false) || u.DisplayName.Contains(q, Ic) || (u.Email?.Contains(q, Ic) ?? false));
         }
 
         query = sort switch
@@ -77,7 +87,8 @@ public class IndexModel : PageModel
             "name" => Order(query, u => u.DisplayName.ToLowerInvariant(), descending),
             "role" => Order(query, u => (int)u.Role, descending),
             "login" => Order(query, u => u.LastLoginAt ?? DateTime.MinValue, descending),
-            _ => Order(query, u => u.Username.ToLowerInvariant(), descending),
+            "username" => Order(query, u => u.Username?.ToLowerInvariant() ?? "￿", descending),
+            _ => Order(query, u => u.Email?.ToLowerInvariant() ?? string.Empty, descending),
         };
 
         var list = query.ToList();
@@ -89,11 +100,15 @@ public class IndexModel : PageModel
             Search = q,
             SearchPlaceholder = "Search people",
             SearchField = true,
-            Filters = [new FilterField("role", "Role", [new(nameof(UserRole.Admin), "Admin"), new(nameof(UserRole.User), "User")], role)],
-            SortOptions = [new("username", "Username"), new("name", "Display name"), new("role", "Role"), new("login", "Last login")],
+            Filters =
+            [
+                new FilterField("role", "Role", [new(nameof(UserRole.Admin), "Admin"), new(nameof(UserRole.User), "User")], role),
+                new FilterField("email", "E-mail", [new("missing", "Without e-mail")], email),
+            ],
+            SortOptions = [new("email", "E-mail"), new("username", "Username"), new("name", "Display name"), new("role", "Role"), new("login", "Last login")],
             Sort = sort,
             Descending = descending,
-            DefaultSort = "username",
+            DefaultSort = "email",
             Total = all.Count,
             Matching = list.Count,
             Noun = all.Count == 1 ? "person" : "people",
@@ -120,7 +135,7 @@ public class IndexModel : PageModel
             await _permissions.RemoveUserAsync(user.Id, HttpContext.RequestAborted);
         }
 
-        var name = (await _userService.GetAsync(id, HttpContext.RequestAborted))?.Username;
+        var name = (await _userService.GetAsync(id, HttpContext.RequestAborted))?.Login;
         var deleted = await _userService.DeleteAsync(id, HttpContext.RequestAborted);
         if (deleted)
         {

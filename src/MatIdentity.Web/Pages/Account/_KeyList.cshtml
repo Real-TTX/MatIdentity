@@ -1,0 +1,29 @@
+@model MatIdentity.Web.Pages.Account.KeyListModel
+@* The table of a person's security keys or passkeys on the page Security, with the removal of one. *@
+@if (Model.Keys.Count > 0)
+{
+    <div class="mat-table-wrap">
+        <table class="mat-table">
+            <caption class="mat-sr-only">@Model.Caption</caption>
+            <thead><tr><th scope="col">Name</th><th scope="col" class="mat-hide-sm">Added</th><th scope="col">Last used</th><th scope="col"><span class="mat-sr-only">Actions</span></th></tr></thead>
+            <tbody>
+                @foreach (var p in Model.Keys)
+                {
+                    <tr>
+                        <td data-label="Name"><span class="mat-table__name">@p.Name</span></td>
+                        <td data-label="Added" class="mat-hide-sm mat-nowrap">@Format.DateTimeLocal(p.CreateDate)</td>
+                        <td data-label="Last used" class="mat-nowrap">@(p.LastUsedAt is { } used ? Format.Ago(used) : "never")</td>
+                        <td class="mat-table__cell-actions">
+                            <div class="mat-table__actions">
+                                <form method="post" asp-page="/Account/Security" asp-page-handler="DeletePasskey" asp-route-brand="@Model.BrandId" data-confirm="Remove @p.Name? Delete it on the device too." data-confirm-ok="Remove" data-confirm-danger>
+                                    <input type="hidden" name="id" value="@p.Id" />
+                                    <button type="submit" class="mat-btn mat-btn--danger mat-btn--icon mat-btn--sm" aria-label="Remove @p.Name" data-tip="Remove"><icon name="trash" /></button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

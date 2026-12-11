@@ -309,7 +309,7 @@ public sealed class PeopleAccessTests
         Assert.False(created.TryGetProperty("password", out _));
 
         // A name that is taken, a filter, a patch (Entra style: "Replace" and "False" as text).
-        Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(HttpMethod.Post, "/scim/v2/Users", new { userName = "scim-frieda" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(HttpMethod.Post, "/scim/v2/Users", new { userName = "SCIM-Frieda", emails = new[] { new { value = "frieda.other@example.test" } } })).StatusCode);
         var found = await ScimAsync(HttpMethod.Get, "/scim/v2/Users?filter=" + Uri.EscapeDataString("externalId eq \"entra-42\""));
         Assert.Equal(1, found.GetProperty("totalResults").GetInt32());
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(HttpMethod.Get, "/scim/v2/Users?filter=" + Uri.EscapeDataString("userName sw \"scim\""))).StatusCode);
@@ -412,7 +412,7 @@ public sealed class PeopleAccessTests
         using (var scope = _site.Services.CreateScope())
         {
             var users = scope.ServiceProvider.GetRequiredService<UserService>();
-            var admin = (await users.GetByUsernameAsync(DevAccount.Username))!;
+            var admin = (await users.GetByEmailAsync(DevAccount.Email))!;
             if (await users.CountActiveAdminsAsync() == 1)
             {
                 var refused = await SendAsync(HttpMethod.Patch, "/scim/v2/Users/" + admin.Subject, new { Operations = new object[] { new { op = "replace", path = "active", value = false } } });
@@ -425,7 +425,6 @@ public sealed class PeopleAccessTests
         var signOut = await _site.Api().PostAsync($"/api/v1/people/{person.Subject}/actions/signOut", null);
         Assert.Equal(HttpStatusCode.OK, signOut.StatusCode);
         Assert.True(JsonDocument.Parse(await signOut.Content.ReadAsStringAsync()).RootElement.GetProperty("ok").GetBoolean());
-        Assert.Equal(HttpStatusCode.Conflict, (await _site.Api().PostAsync($"/api/v1/people/{person.Subject}/actions/invite", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _site.Api().PostAsync($"/api/v1/people/{person.Subject}/actions/explode", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _site.Api().PostAsync("/api/v1/people/nobody/actions/signOut", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _site.CreateClient().PostAsync($"/api/v1/people/{person.Subject}/actions/signOut", null)).StatusCode);
@@ -436,7 +435,6 @@ public sealed class PeopleAccessTests
     {
         // The owner whose account a broker made at its first start (or a MatIdentity without a mail server) never gets the link: a strict app refuses them.
         var person = await CreatePersonAsync("people-olga");
-        Assert.Equal(HttpStatusCode.Conflict, (await _site.Api().PostAsync($"/api/v1/people/{person.Subject}/actions/confirmEmail", null)).StatusCode);
 
         var scim = await ScimAsync(HttpMethod.Patch, "/scim/v2/Users/" + person.Subject, new { Operations = new object[] { new { op = "replace", path = "emails", value = "olga@example.com" } } });
         Assert.False(scim.GetProperty("emails")[0].GetProperty("verified").GetBoolean());
@@ -547,7 +545,7 @@ public sealed class PeopleAccessTests
     private async Task<User> CreatePersonAsync(string username)
     {
         using var scope = _site.Services.CreateScope();
-        return await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(username, username, null, Password, UserRole.User);
+        return await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(username, username, username + "@example.test", Password, UserRole.User);
     }
 
     /// <summary>An app with the roles admin and member, the permissions share-public (admin) and export, the quotas storage and ai-tokens (month).</summary>

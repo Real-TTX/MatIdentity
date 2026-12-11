@@ -32,7 +32,11 @@ public sealed class AdminSeedOptions
     /// deployments). When false (default), an empty DB shows the first-run setup instead.</summary>
     public bool Seed { get; set; }
 
-    public string Username { get; set; } = "admin";
+    /// <summary>The e-mail address of the administrator: required (every account has one), without it nothing is seeded and the setup page comes.</summary>
+    public string? Email { get; set; }
+
+    /// <summary>Optional user name (without "@"); an "@" here is taken as the e-mail address when <see cref="Email"/> is empty.</summary>
+    public string? Username { get; set; } = "admin";
 
     public string DisplayName { get; set; } = "Administrator";
 

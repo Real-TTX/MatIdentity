@@ -92,6 +92,7 @@ public static class ClientApiEndpoints
                 OpenToEveryone = body.OpenToEveryone,
                 CallsAllApps = body.CallsAllApps,
                 SendsGroups = body.SendsGroups,
+                RequireMfa = body.RequireMfa,
                 CallTargets = body.CallTargets,
             };
 
@@ -160,6 +161,7 @@ public static class ClientApiEndpoints
                 saved.OpenToEveryone,
                 saved.CallsAllApps,
                 saved.SendsGroups,
+                saved.RequireMfa,
                 branding = BrandingNode(await branding.GetAsync(clientId, ct), await BaseUrlAsync(http)),
             }, options);
         });
@@ -197,6 +199,7 @@ public static class ClientApiEndpoints
         node["roleMode"] = policy.RoleMode == RoleMode.App ? "app" : "matidentity";
         node["openToEveryone"] = policy.OpenToEveryone;
         node["sendsGroups"] = policy.SendsGroups;
+        node["requireMfa"] = policy.RequireMfa;
         node["roles"] = JsonSerializer.SerializeToNode(await permissions.RolesAsync(client.ClientId, ct), MatApiDefinition.Json);
         node["permissions"] = JsonSerializer.SerializeToNode(await permissions.PermissionsAsync(client.ClientId, ct), MatApiDefinition.Json);
         node["quotas"] = JsonSerializer.SerializeToNode(await permissions.QuotasAsync(client.ClientId, ct), MatApiDefinition.Json);
@@ -367,7 +370,7 @@ public static class ClientApiEndpoints
 
         // The person who acted, when a broker names them (as SCIM does), else the caller.
         var actor = http.Request.Headers[ScimEndpoints.ActorHeader].ToString() is { Length: > 0 } sub && await users.GetBySubjectAsync(sub.Trim(), ct) is { } person
-            ? person.Username
+            ? person.Login
             : http.Items[ApiAccess.CallerKey] as string;
         var ip = http.Connection.RemoteIpAddress?.ToString();
         var linkBase = await Support.Authority.GetAsync(http, config, configuration);
@@ -381,7 +384,7 @@ public static class ClientApiEndpoints
                 : (true, $"The invitation is on its way to {user.Email}."),
             "resetPassword" => string.IsNullOrEmpty(user.Email)
                 ? (false, "The person has no e-mail address.")
-                : await accounts.RequestPasswordResetAsync(user.Username, linkBase, brand, ct) is not null
+                : await accounts.RequestPasswordResetAsync(user.Email ?? user.Login, linkBase, brand, ct) is not null
                     ? (true, $"A link for a new password is on its way to {user.Email}.")
                     : (false, $"No link was sent: the account is disabled, or it got {AccountMailService.MaxResetsPerHour} links in the last hour."),
             "signOut" => (true, $"Signed out everywhere ({await sessions.InvalidateAllAsync(user.Id, ct: ct)} sessions, {await revoker.RevokeForSubjectAsync(user.Subject, ct)} app sign-ins)."),
@@ -406,7 +409,7 @@ public static class ClientApiEndpoints
                 "confirmEmail" => ActivityKind.EmailVerified,
                 _ => ActivityKind.PersonChanged,
             };
-            await activity.WriteAsync(kind, username: actor, ipAddress: ip, detail: $"{user.Username}: {action} (API)", ct: ct);
+            await activity.WriteAsync(kind, username: actor, ipAddress: ip, detail: $"{user.Login}: {action} (API)", ct: ct);
         }
 
         return Results.Json(new { ok = done.Ok, message = done.Message }, options, statusCode: done.Ok ? StatusCodes.Status200OK : StatusCodes.Status409Conflict);
@@ -434,7 +437,7 @@ public static class ClientApiEndpoints
 
         static async Task<(bool, string)> ResetSecondStepAsync(TwoFactorService twoFactor, PasskeyService passkeys, User user, CancellationToken ct)
         {
-            await twoFactor.DisableAsync(user.Id, ct);
+            await twoFactor.DisableAsync(user.Id, ct, keepRecoveryCodes: false);
             var removed = await passkeys.DeleteAllAsync(user.Id, ct);
             return (true, $"The second step is reset (authenticator app off, {removed} passkeys removed).");
         }
@@ -460,7 +463,8 @@ public static class ClientApiEndpoints
         IReadOnlyList<PermissionBody>? Permissions = null,
         IReadOnlyList<QuotaBody>? Quotas = null,
         bool? SendsGroups = null,
-        JsonElement Branding = default);
+        JsonElement Branding = default,
+        bool? RequireMfa = null);
 
     public sealed record RoleBody(string? Key, string? Label);
 

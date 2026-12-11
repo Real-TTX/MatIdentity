@@ -26,9 +26,22 @@ public sealed class TwoFactorService
         _time = time;
     }
 
-    /// <summary>A password alone is not enough for this person: they have an authenticator app or a passkey.</summary>
+    /// <summary>A password alone is not enough for this person: they have an authenticator app, a security key or a passkey.</summary>
     public async Task<bool> NeedsSecondStepAsync(User user, CancellationToken ct = default)
         => user.TotpEnabled || await _db.Passkeys.AnyAsync(p => p.UserId == user.Id, ct);
+
+    /// <summary>
+    /// After a second step was turned off or a key removed: without any second step left the recovery codes go too (they would be a second step of nothing).
+    /// </summary>
+    public async Task DropRecoveryCodesIfUnusedAsync(long userId, CancellationToken ct = default)
+    {
+        var user = await _db.Users.FirstAsync(u => u.Id == userId, ct);
+        if (user.RecoveryCodeHashes is not null && !await NeedsSecondStepAsync(user, ct))
+        {
+            user.RecoveryCodeHashes = null;
+            await _db.SaveChangesAsync(ct);
+        }
+    }
 
     /// <summary>Starts setting up the authenticator app: a new secret (not yet on) for the QR code. A secret already on stays until the new one is confirmed.</summary>
     public async Task<string> BeginSetupAsync(long userId, CancellationToken ct = default)
@@ -101,21 +114,34 @@ public sealed class TwoFactorService
         return (false, false);
     }
 
-    /// <summary>Turns the authenticator app off and drops the recovery codes (the person, with their password; or an administrator for a lost phone).</summary>
-    public async Task DisableAsync(long userId, CancellationToken ct = default)
+    /// <summary>
+    /// Turns the authenticator app off (the person, with their password; or an administrator for a lost phone). The recovery codes stay while a key is left
+    /// (<paramref name="keepRecoveryCodes"/> false drops them anyway: the administrator resets everything).
+    /// </summary>
+    public async Task DisableAsync(long userId, CancellationToken ct = default, bool keepRecoveryCodes = true)
     {
         var user = await _db.Users.FirstAsync(u => u.Id == userId, ct);
         user.TotpEnabled = false;
         user.TotpSecret = null;
         user.TotpLastStep = 0;
-        user.RecoveryCodeHashes = null;
+        if (!keepRecoveryCodes)
+        {
+            user.RecoveryCodeHashes = null;
+        }
+
         await _db.SaveChangesAsync(ct);
+        await DropRecoveryCodesIfUnusedAsync(userId, ct);
     }
 
-    /// <summary>New recovery codes; the old ones stop working.</summary>
+    /// <summary>New recovery codes, for anybody with a second step (an authenticator app, a security key or a passkey); the old ones stop working.</summary>
     public async Task<IReadOnlyList<string>> RenewRecoveryCodesAsync(long userId, CancellationToken ct = default)
     {
         var user = await _db.Users.FirstAsync(u => u.Id == userId, ct);
+        if (!await NeedsSecondStepAsync(user, ct))
+        {
+            throw new InvalidOperationException("Recovery codes need a second step: set up an authenticator app, a security key or a passkey first.");
+        }
+
         var codes = NewRecoveryCodes(user);
         await _db.SaveChangesAsync(ct);
         return codes;

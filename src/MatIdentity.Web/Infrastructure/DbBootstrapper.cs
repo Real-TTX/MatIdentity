@@ -49,22 +49,33 @@ public static class DbBootstrapper
         if (options.Admin.Seed && await users.CountAsync() == 0)
         {
             var admin = options.Admin;
-            await users.CreateAsync(admin.Username, admin.DisplayName, null, admin.Password, UserRole.Admin, mustChangePassword: true);
-            logger.LogWarning("Seeded initial administrator '{Username}'. The initial password must be changed on first login.", admin.Username);
+            // Every account has an e-mail address: MatIdentity__Admin__Email, or a user name that is one.
+            var email = AccountRules.NormalizeEmail(admin.Email) ?? (admin.Username is { } name && AccountRules.LooksLikeEmail(name) ? name.Trim() : null);
+            var username = admin.Username is { } given && AccountRules.LooksLikeEmail(given) ? null : admin.Username;
+            if (await users.CheckAccountAsync(username, email) is { Count: > 0 } errors)
+            {
+                logger.LogError("The first administrator was not seeded ({Problems}): set MatIdentity__Admin__Email. The setup page creates the administrator instead.", string.Join(" ", errors.Values));
+            }
+            else
+            {
+                await users.CreateAsync(username, admin.DisplayName, email, admin.Password, UserRole.Admin, mustChangePassword: true);
+                logger.LogWarning("Seeded initial administrator '{Email}'. The initial password must be changed on first login.", email);
+            }
         }
 
         // Local/dev only (never in Production): a ready-to-use test account so testing never touches the real admin.
-        if (environment.IsDevelopment() && !await users.UsernameExistsAsync(DevAccount.Username))
+        if (environment.IsDevelopment() && await users.GetByEmailAsync(DevAccount.Email) is null)
         {
-            await users.CreateAsync(DevAccount.Username, "Admin", DevAccount.Username, DevAccount.Password, UserRole.Admin, mustChangePassword: false);
-            logger.LogWarning("Seeded local test account '{Username}' (Development only).", DevAccount.Username);
+            var dev = await users.CreateAsync(null, "Admin", DevAccount.Email, DevAccount.Password, UserRole.Admin, mustChangePassword: false);
+            await users.SetEmailVerifiedAsync(dev.Id);
+            logger.LogWarning("Seeded local test account '{Email}' (Development only).", DevAccount.Email);
         }
     }
 }
 
-/// <summary>The ready-to-use account of a Development start (never in Production): its user name is also its e-mail address.</summary>
+/// <summary>The ready-to-use account of a Development start (never in Production): it signs in with its e-mail address.</summary>
 public static class DevAccount
 {
-    public const string Username = "admin@example.com";
+    public const string Email = "admin@example.com";
     public const string Password = "Start12345";
 }

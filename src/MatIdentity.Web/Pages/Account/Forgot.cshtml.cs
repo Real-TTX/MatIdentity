@@ -36,8 +36,11 @@ public class ForgotModel : PageModel
     }
 
     [BindProperty]
-    [Required(ErrorMessage = "Please enter your username or e-mail.")]
+    [Required(ErrorMessage = "Please enter your e-mail address.")]
     public string Login { get; set; } = string.Empty;
+
+    /// <summary>"E-mail or username", or "E-mail" when user names do not sign in.</summary>
+    public string LoginLabel { get; private set; } = LoginModel.LabelFor(true);
 
     [BindProperty(SupportsGet = true)]
     public string? ReturnUrl { get; set; }
@@ -45,10 +48,14 @@ public class ForgotModel : PageModel
     public bool Sent { get; private set; }
 
     public async Task<IActionResult> OnGetAsync()
-        => await LinkBaseAsync(HttpContext, _mail, _config, _configuration) is null ? RedirectToPage("/Account/Login") : Page();
+    {
+        LoginLabel = LoginModel.LabelFor((await _config.GetAsync(HttpContext.RequestAborted)).AllowUsernameSignIn);
+        return await LinkBaseAsync(HttpContext, _mail, _config, _configuration) is null ? RedirectToPage("/Account/Login") : Page();
+    }
 
     public async Task<IActionResult> OnPostAsync()
     {
+        LoginLabel = LoginModel.LabelFor((await _config.GetAsync(HttpContext.RequestAborted)).AllowUsernameSignIn);
         if (await LinkBaseAsync(HttpContext, _mail, _config, _configuration) is not { } linkBase)
         {
             return RedirectToPage("/Account/Login");

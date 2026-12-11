@@ -43,7 +43,7 @@ public sealed class ConfigurationExport
     {
         var config = await _config.GetAsync(ct);
         var people = await _users.GetAllAsync(ct);
-        var usernames = people.ToDictionary(p => p.Id, p => p.Username);
+        var usernames = people.ToDictionary(p => p.Id, p => p.Login);
 
         var groups = new List<object>();
         var groupNames = new Dictionary<long, string>();

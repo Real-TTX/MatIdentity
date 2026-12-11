@@ -12,8 +12,10 @@ using QRCoder;
 namespace MatIdentity.Web.Pages.Account;
 
 /// <summary>
-/// The second step of a person's own sign-in: the authenticator app (set up with a QR code, confirmed with a first code), the recovery codes (shown once,
-/// on the page of the POST itself, never stored in plain text) and the passkeys. Turning something off asks for the password.
+/// The second step of a person's own sign-in: the authenticator app (set up with a QR code, confirmed with a first code), security keys (only the second step),
+/// passkeys (also alone) and the recovery codes (for any of them; shown once, on the page of the POST itself, never stored in plain text). Turning something off
+/// asks for the password. A person who has to use a second step and has none is sent here (<see cref="Required"/>) and goes on to <see cref="ReturnUrl"/> once
+/// they set one up.
 /// </summary>
 public class SecurityModel : PageModel
 {
@@ -22,15 +24,40 @@ public class SecurityModel : PageModel
     private readonly IPasswordHasher _hasher;
     private readonly SystemConfigService _config;
     private readonly PasskeyService _passkeys;
+    private readonly MfaPolicyService _mfa;
 
-    public SecurityModel(TwoFactorService twoFactor, UserService users, IPasswordHasher hasher, SystemConfigService config, PasskeyService passkeys)
+    public SecurityModel(TwoFactorService twoFactor, UserService users, IPasswordHasher hasher, SystemConfigService config, PasskeyService passkeys, MfaPolicyService mfa)
     {
         _twoFactor = twoFactor;
         _users = users;
         _hasher = hasher;
         _config = config;
         _passkeys = passkeys;
+        _mfa = mfa;
     }
+
+    /// <summary>Sent here because a second step is required (the setting, a group or an app) and the person has none yet.</summary>
+    [BindProperty(SupportsGet = true)]
+    public bool Required { get; set; }
+
+    /// <summary>Where the person was going when they were sent here (a local address), for "Continue" once a second step is set up.</summary>
+    [BindProperty(SupportsGet = true)]
+    public string? ReturnUrl { get; set; }
+
+    /// <summary><see cref="ReturnUrl"/> when it is an address of this site.</summary>
+    public string? LocalReturnUrl => !string.IsNullOrEmpty(ReturnUrl) && Url.IsLocalUrl(ReturnUrl) ? ReturnUrl : null;
+
+    /// <summary>The person has a second step (an authenticator app, a security key or a passkey).</summary>
+    public bool HasSecondStep => Me.TotpEnabled || Passkeys.Count > 0;
+
+    /// <summary>A second step is required of the person (the setting or a group).</summary>
+    public bool MfaRequired { get; private set; }
+
+    /// <summary>The keys that are only the second step.</summary>
+    public IEnumerable<Passkey> SecurityKeys => Passkeys.Where(p => p.IsSecurityKey);
+
+    /// <summary>The passkeys (they also sign in alone).</summary>
+    public IEnumerable<Passkey> OnlyPasskeys => Passkeys.Where(p => !p.IsSecurityKey);
 
     public User Me { get; private set; } = default!;
 
@@ -88,7 +115,7 @@ public class SecurityModel : PageModel
         }
 
         await _twoFactor.BeginSetupAsync(Me.Id, HttpContext.RequestAborted);
-        return RedirectToPage(new { setup = true, brand = BrandId });
+        return RedirectToPage(new { setup = true, brand = BrandId, required = Required ? true : (bool?)null, returnUrl = LocalReturnUrl });
     }
 
     public async Task<IActionResult> OnPostConfirmAsync(string? code)
@@ -98,12 +125,19 @@ public class SecurityModel : PageModel
             return Forbid();
         }
 
+        var first = !HasSecondStep;
         var codes = await _twoFactor.ConfirmSetupAsync(Me.Id, code ?? string.Empty, HttpContext.RequestAborted);
         if (codes is null)
         {
             ErrorMessage = "This code is not right. Scan the QR code again and enter the code the app shows now.";
             await ShowSetupAsync(_twoFactor.PendingSecret(Me));
             return Page();
+        }
+
+        // The first second step, confirmed with a code of it: the sign-in the person is in counts as one with two factors (a required second step is there now).
+        if (first)
+        {
+            await SignInFlow.RenewCookieAsync(HttpContext, Me, [SignInFlow.Amr.Otp]);
         }
 
         await LoadAsync();
@@ -121,6 +155,12 @@ public class SecurityModel : PageModel
         if (!_hasher.Verify(password ?? string.Empty, Me.PasswordHash))
         {
             ErrorMessage = "The password is not right; the authenticator app stays on.";
+            return Page();
+        }
+
+        if (MfaRequired && Passkeys.Count == 0)
+        {
+            ErrorMessage = "A second step is required for you: add a security key or a passkey before you turn the app off.";
             return Page();
         }
 
@@ -142,6 +182,11 @@ public class SecurityModel : PageModel
             return Page();
         }
 
+        if (!HasSecondStep)
+        {
+            return RedirectToPage(new { brand = BrandId });
+        }
+
         NewRecoveryCodes = await _twoFactor.RenewRecoveryCodesAsync(Me.Id, HttpContext.RequestAborted);
         await LoadAsync();
         return Page();
@@ -154,9 +199,16 @@ public class SecurityModel : PageModel
             return Forbid();
         }
 
+        if (MfaRequired && !Me.TotpEnabled && Passkeys.Count == 1 && Passkeys[0].Id == id)
+        {
+            ErrorMessage = "A second step is required for you: this is your last one. Add another before you remove it.";
+            return Page();
+        }
+
         if (await _passkeys.DeleteAsync(Me.Id, id, HttpContext.RequestAborted) is { } name)
         {
-            StatusMessage = $"The passkey \"{name}\" is removed.";
+            await _twoFactor.DropRecoveryCodesIfUnusedAsync(Me.Id, HttpContext.RequestAborted);
+            StatusMessage = $"\"{name}\" is removed.";
         }
 
         return RedirectToPage(new { brand = BrandId });
@@ -173,7 +225,7 @@ public class SecurityModel : PageModel
         // The name the authenticator app shows: the app when its look hides MatIdentity (the person knows only it), else the name of this MatIdentity.
         var issuer = Brand is { HideIdentity: true } brand ? brand.Name : (await _config.GetAsync(HttpContext.RequestAborted)).InstanceName;
         using var generator = new QRCodeGenerator();
-        using var data = generator.CreateQrCode(Totp.KeyUri(issuer, Me.Username, secret), QRCodeGenerator.ECCLevel.M);
+        using var data = generator.CreateQrCode(Totp.KeyUri(issuer, Me.Email ?? Me.Login, secret), QRCodeGenerator.ECCLevel.M);
         var svg = new SvgQRCode(data).GetGraphic(6);
         SetupQr = "data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(svg));
     }
@@ -192,6 +244,10 @@ public class SecurityModel : PageModel
         Me = user;
         RecoveryCodesLeft = TwoFactorService.RecoveryCodesLeft(user);
         Passkeys = await _passkeys.ListAsync(user.Id, HttpContext.RequestAborted);
+        MfaRequired = await _mfa.IsRequiredAsync(user, HttpContext.RequestAborted);
         return true;
     }
 }
+
+/// <summary>The keys of one card of the page Security (<c>_KeyList</c>): security keys or passkeys.</summary>
+public sealed record KeyListModel(IReadOnlyList<Passkey> Keys, string Caption, string? BrandId);

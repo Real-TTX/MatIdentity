@@ -34,7 +34,7 @@ public static class SessionValidation
         var user = session.User;
         if (principal.GetRole() != user.Role || principal.MustChangePassword() != user.MustChangePassword)
         {
-            context.ReplacePrincipal(PrincipalFactory.Build(user, token));
+            context.ReplacePrincipal(PrincipalFactory.Rebuild(user, token, principal));
             context.ShouldRenew = true;
         }
     }

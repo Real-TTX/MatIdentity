@@ -41,6 +41,9 @@ public class EditModel : PageModel
         [StringLength(500)]
         public string? Description { get; set; }
 
+        /// <summary>Its members have to use a second step.</summary>
+        public bool RequireMfa { get; set; }
+
         public List<long> MemberIds { get; set; } = [];
     }
 
@@ -60,6 +63,7 @@ public class EditModel : PageModel
                 Id = group.Id,
                 Name = group.Name,
                 Description = group.Description,
+                RequireMfa = group.RequireMfa,
                 MemberIds = await _groups.MemberIdsAsync(group.Id, HttpContext.RequestAborted),
             };
         }
@@ -88,7 +92,7 @@ public class EditModel : PageModel
 
         var known = People.Select(p => p.Id).ToHashSet();
         var members = Input.MemberIds.Where(known.Contains).ToList();
-        await _groups.SaveAsync(Input.Id, Input.Name, Input.Description, members, ct);
+        await _groups.SaveAsync(Input.Id, Input.Name, Input.Description, members, ct, Input.RequireMfa);
         await _activity.WriteAsync(ActivityKind.GroupSaved, username: User.GetUsername(), ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(),
             detail: $"{Input.Name.Trim()} ({members.Count} {(members.Count == 1 ? "person" : "people")})", ct: ct);
         StatusMessage = IsEdit ? "Group saved." : "Group created.";

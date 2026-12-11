@@ -98,7 +98,7 @@ public static partial class ScimEndpoints
             if (http.Request.Headers[ActorHeader].ToString() is { Length: > 0 } actor
                 && await http.RequestServices.GetRequiredService<UserService>().GetBySubjectAsync(actor.Trim(), http.RequestAborted) is { } person)
             {
-                name = person.Username;
+                name = person.Login;
             }
 
             return new ScimCaller(true, null, name);
@@ -128,7 +128,7 @@ public static partial class ScimEndpoints
 
         var filter = FilterOf(http);
         var all = await VisibleUsersAsync(caller, users, permissions, ct);
-        var matching = all.Where(u => filter.Attribute is null || MatchesUser(u, filter.Attribute, filter.Value!)).OrderBy(u => u.Username, StringComparer.OrdinalIgnoreCase).ToList();
+        var matching = all.Where(u => filter.Attribute is null || MatchesUser(u, filter.Attribute, filter.Value!)).OrderBy(ScimUserName, StringComparer.OrdinalIgnoreCase).ToList();
         var (start, count) = Paging(http);
         var page = matching.Skip(start - 1).Take(count).ToList();
         var resources = new List<JsonNode>();
@@ -156,19 +156,19 @@ public static partial class ScimEndpoints
         }
 
         var input = UserInput.From(body);
-        if (input.UserName is null)
+        if (!input.UserNameGiven)
         {
             return Error(StatusCodes.Status400BadRequest, "userName is required.", "invalidValue");
         }
 
-        if (await users.UsernameExistsAsync(input.UserName, null, ct))
+        if (input.Email is null)
         {
-            return Error(StatusCodes.Status409Conflict, $"The user name \"{input.UserName}\" is taken.", "uniqueness");
+            return Error(StatusCodes.Status400BadRequest, "An e-mail address is required (emails, or a userName that is one).", "invalidValue");
         }
 
-        if (input.Email is { } email && await users.EmailExistsAsync(email, null, ct))
+        if (await CheckLoginAsync(input, users, null, ct) is { } loginProblem)
         {
-            return Error(StatusCodes.Status409Conflict, $"The e-mail address \"{email}\" is taken.", "uniqueness");
+            return loginProblem;
         }
 
         if (await people.CheckPasswordAsync(input.Password, input.UserName, input.Email, ct) is { } weak)
@@ -200,7 +200,7 @@ public static partial class ScimEndpoints
         }
 
         var input = UserInput.From(body);
-        if (input.UserName is null)
+        if (!input.UserNameGiven)
         {
             return Error(StatusCodes.Status400BadRequest, "userName is required.", "invalidValue");
         }
@@ -234,17 +234,12 @@ public static partial class ScimEndpoints
     private static async Task<IResult> SaveUserAsync(HttpContext http, User user, UserInput input, UserService users, GroupService groups, PermissionService permissions, ScimPeople people)
     {
         var ct = http.RequestAborted;
-        if (input.UserName is { } name && !string.Equals(name, user.Username, StringComparison.Ordinal) && await users.UsernameExistsAsync(name, user.Id, ct))
+        if (await CheckLoginAsync(input, users, user.Id, ct) is { } loginProblem)
         {
-            return Error(StatusCodes.Status409Conflict, $"The user name \"{name}\" is taken.", "uniqueness");
+            return loginProblem;
         }
 
-        if (input.Email is { } email && await users.EmailExistsAsync(email, user.Id, ct))
-        {
-            return Error(StatusCodes.Status409Conflict, $"The e-mail address \"{email}\" is taken.", "uniqueness");
-        }
-
-        if (await people.CheckPasswordAsync(input.Password, input.UserName ?? user.Username, input.Email, ct) is { } weak)
+        if (await people.CheckPasswordAsync(input.Password, input.UserName ?? user.Username, input.Email ?? user.Email, ct) is { } weak)
         {
             return Error(StatusCodes.Status400BadRequest, weak, "invalidValue");
         }
@@ -497,7 +492,7 @@ public static partial class ScimEndpoints
         {
             ["schemas"] = new JsonArray(UserSchema, UserAccessSchema),
             ["id"] = user.Subject,
-            ["userName"] = user.Username,
+            ["userName"] = ScimUserName(user),
             ["displayName"] = user.DisplayName,
             ["name"] = new JsonObject { ["formatted"] = user.DisplayName },
             ["active"] = user.IsActive,
@@ -614,7 +609,7 @@ public static partial class ScimEndpoints
     private static async Task<List<User>> MembersAsync(long groupId, GroupService groups, UserService users, CancellationToken ct)
     {
         var ids = (await groups.MemberIdsAsync(groupId, ct)).ToHashSet();
-        return [.. (await users.GetAllAsync(ct)).Where(u => ids.Contains(u.Id)).OrderBy(u => u.Username, StringComparer.OrdinalIgnoreCase)];
+        return [.. (await users.GetAllAsync(ct)).Where(u => ids.Contains(u.Id)).OrderBy(ScimUserName, StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>The ids of the people named by their subjects; null when one is not known.</summary>
@@ -653,9 +648,46 @@ public static partial class ScimEndpoints
             : new ScimFilter(null, null, "Only filters of the form attribute eq \"value\" are supported.");
     }
 
+    /// <summary>
+    /// The user name and the e-mail address of a SCIM request against the rules (<see cref="AccountRules"/>): a bad value is 400, one another person has is 409.
+    /// <paramref name="excludeId"/>: the person being changed.
+    /// </summary>
+    private static async Task<IResult?> CheckLoginAsync(UserInput input, UserService users, long? excludeId, CancellationToken ct)
+    {
+        if (input.Problem is { } problem)
+        {
+            return Error(StatusCodes.Status400BadRequest, problem, "invalidValue");
+        }
+
+        if (AccountRules.CheckUsername(input.UserName) is { } badName)
+        {
+            return Error(StatusCodes.Status400BadRequest, "userName: " + badName, "invalidValue");
+        }
+
+        if (input.Email is { } address && AccountRules.CheckEmail(address) is { } badMail)
+        {
+            return Error(StatusCodes.Status400BadRequest, "emails: " + badMail, "invalidValue");
+        }
+
+        if (input.UserName is { } name && await users.UsernameExistsAsync(name, excludeId, ct))
+        {
+            return Error(StatusCodes.Status409Conflict, $"The user name \"{name}\" is taken.", "uniqueness");
+        }
+
+        if (input.Email is { } email && await users.EmailExistsAsync(email, excludeId, ct))
+        {
+            return Error(StatusCodes.Status409Conflict, $"The e-mail address \"{email}\" is taken.", "uniqueness");
+        }
+
+        return null;
+    }
+
+    /// <summary>A person's <c>userName</c> in SCIM: their user name, or (without one) their e-mail address, which signs them in then.</summary>
+    internal static string ScimUserName(User user) => user.Username ?? user.Email ?? user.Subject;
+
     private static bool MatchesUser(User user, string attribute, string value) => attribute switch
     {
-        "username" => string.Equals(user.Username, value, StringComparison.OrdinalIgnoreCase),
+        "username" => string.Equals(ScimUserName(user), value, StringComparison.OrdinalIgnoreCase),
         "emails.value" or "emails" or "email" => string.Equals(user.Email, value, StringComparison.OrdinalIgnoreCase),
         "externalid" => string.Equals(user.ExternalId, value, StringComparison.Ordinal),
         "id" => string.Equals(user.Subject, value, StringComparison.Ordinal),
@@ -997,7 +1029,14 @@ public static partial class ScimEndpoints
 /// <summary>What a SCIM client sends for a person (the attributes MatIdentity keeps).</summary>
 public sealed record UserInput
 {
+    /// <summary>The user name to keep: null when <c>userName</c> was an e-mail address (it is taken as the address then) or missing.</summary>
     public string? UserName { get; init; }
+
+    /// <summary>The request had a <c>userName</c>.</summary>
+    public bool UserNameGiven { get; init; }
+
+    /// <summary>What is wrong with <c>userName</c> and <c>emails</c> together (an "@" in a user name that is not the person's address), or null.</summary>
+    public string? Problem { get; init; }
 
     public string? DisplayName { get; init; }
 
@@ -1027,9 +1066,30 @@ public sealed record UserInput
         var name = ScimEndpoints.Get(body, "name") as JsonObject;
         var extension = ScimEndpoints.Get(body, ScimEndpoints.UserAccessSchema) as JsonObject;
         var joined = string.Join(' ', new[] { ScimEndpoints.Text(name, "givenName"), ScimEndpoints.Text(name, "familyName") }.OfType<string>());
+
+        // A directory often sends the sign-in name of a person as userName, and that is an e-mail address (an UPN): it is the address then, never a user name,
+        // so it can never be somebody else's address. One that differs from the address sent with it is refused.
+        var userName = ScimEndpoints.Text(body, "userName")?.Trim();
+        var username = userName;
+        string? problem = null;
+        if (userName is not null && AccountRules.LooksLikeEmail(userName))
+        {
+            username = null;
+            if (email is null)
+            {
+                email = userName;
+            }
+            else if (!string.Equals(email.Trim(), userName, StringComparison.OrdinalIgnoreCase))
+            {
+                problem = $"userName \"{userName}\" has an @ but is not the e-mail address of the person: a user name cannot contain @.";
+            }
+        }
+
         return new UserInput
         {
-            UserName = ScimEndpoints.Text(body, "userName"),
+            UserName = username,
+            UserNameGiven = userName is not null,
+            Problem = problem,
             DisplayName = ScimEndpoints.Text(body, "displayName") ?? ScimEndpoints.Text(name, "formatted") ?? (joined.Length > 0 ? joined : null),
             Email = email,
             Active = ScimEndpoints.Bool(ScimEndpoints.Get(body, "active")),

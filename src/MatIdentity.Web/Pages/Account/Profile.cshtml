@@ -25,7 +25,10 @@
         <div class="mat-card__head"><icon name="user" /><span class="mat-card__title">Your account</span></div>
         <div class="mat-card__body mat-stack">
             <dl class="mat-kv">
-                <dt>Username</dt><dd>@Model.Username</dd>
+                @if (Model.Username is not null)
+                {
+                    <dt>Username</dt><dd>@Model.Username</dd>
+                }
                 <dt>Display name</dt><dd>@Model.DisplayName</dd>
                 <dt>E-mail</dt>
                 <dd>
@@ -38,6 +41,27 @@
                 <dt>Role</dt><dd>@Model.Role</dd>
             </dl>
             <p class="mat-hint">The apps see your display name, your e-mail and your role. An administrator changes them.</p>
+            @if (Model.Email is null)
+            {
+                @if (Model.ErrorMessage is not null)
+                {
+                    <div class="mat-alert mat-alert--danger" role="alert"><icon name="x-circle" /><div class="mat-alert__body">@Model.ErrorMessage</div></div>
+                }
+                <div class="mat-alert mat-alert--warning" role="status"><icon name="alert" /><div class="mat-alert__body"><strong>Your account has no e-mail address.</strong> Every account needs one: you sign in with it, the apps know you by it, and it gets the link when you forget your password.</div></div>
+                <form method="post" asp-page-handler="AddEmail" asp-route-brand="@Model.BrandId" class="mat-form" novalidate>
+                    <input type="hidden" asp-for="ReturnUrl" />
+                    <mat-field label="Your e-mail address" for-id="add-email">
+                        <input id="add-email" name="email" type="email" class="mat-input" autocomplete="email" required autofocus data-msg-required="Please enter your e-mail address." data-msg-type="Please enter a valid e-mail address." />
+                    </mat-field>
+                    <div class="mat-btn-row">
+                        <button type="submit" class="mat-btn mat-btn--primary"><icon name="save" /><span>Save</span></button>
+                        @if (Model.LocalReturnUrl is { } later)
+                        {
+                            <a class="mat-btn mat-btn--secondary" href="@later"><icon name="back" /><span>Later</span></a>
+                        }
+                    </div>
+                </form>
+            }
             @if (Model.CanVerify)
             {
                 <form method="post" asp-page-handler="SendVerification" asp-route-brand="@Model.BrandId">
