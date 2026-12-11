@@ -115,9 +115,29 @@ there. The last active administrator can be neither disabled, demoted nor delete
 (`invite`, `resetPassword`, `signOut`, `unlock`, `resetSecondStep`, `confirmEmail`: an administrator vouches for the address, so the apps get `email_verified: true`; SCIM shows it as `emails[].verified`), and `GET /api/v1/clients` answers each app with its role mode, *open to everyone*, roles,
 permissions and quotas (what a shell draws its forms from).
 
+## E-mail and user name
+
+Every app of the family works with the e-mail address (Matthix.Apps docs/LOGIN.md), so MatIdentity makes it the account:
+
+- **The e-mail address is required** for every new account (setup, seed, registration, People, SCIM, the API) and unique without regard to case: a check in
+  `UserService.CheckAccountAsync` (the one rule of all ways, `AccountRules`) and an index on `lower(Email)` in the database (`Core/Data/UserIndexes.cs`; EF Core cannot
+  describe it, so the migration `LoginEmailNormalize` makes it and every start makes it again, because a rebuild of the table by EF Core would drop it).
+- **The user name is optional**, unique without regard to case (`Bob` and `bob` are one name, an index on `lower(Username)`) and **never contains an "@"**. That closes a
+  takeover: before, a person could choose somebody else's address as their user name, and the sign-in and the password link of that address went to them. The sign-in
+  field takes either: with an "@" it is an address, without one a user name (`AuthService.FindAsync`), so one is never taken for the other. The setting *Allow signing in
+  with the username* (on by default) turns user names off; the field then says *E-mail*.
+- SCIM: a `userName` with an "@" (the UPN of a directory) is the address, not a user name; one that differs from the `emails` sent with it is refused (400).
+- An administrator marks an address as confirmed (*Mark as confirmed* on the person's page, or the action `confirmEmail` of the API), when they know it is the person's.
+- `email`, `email_verified` go into the identity token **and the access token** (an API with a bearer token links people by them); `preferred_username` only when the
+  person has a user name. `login_hint` of an app fills in the field.
+- **Accounts from before:** the migration `LoginEmailNormalize` puts them right (a user name with "@" that is the person's own address goes; one of a person without an
+  address becomes it, unconfirmed, unless somebody else has it; any other "@" becomes "_"; a second `bob` or a second address of the same spelling gets the id appended or is
+  dropped). An account without an address gets the account page at its next sign-in (it adds one, with a link to confirm it) and is listed under People
+  (*Without e-mail*).
+
 ## The second step
 
-Optional for everyone. Who has an authenticator app (`TotpEnabled`) or a passkey is asked for it after the password (`TwoFactorService.NeedsSecondStepAsync`).
+Who has an authenticator app (`TotpEnabled`), a security key or a passkey is asked for it after the password (`TwoFactorService.NeedsSecondStepAsync`).
 Between the password and the second step there is no session, only a cookie of its own (`SignInFlow.TwoFactorScheme`, five minutes) that says whose password
 was right; five wrong codes and the person starts again. `SignInFlow.CompleteAsync` ends every way of signing in the same way (session, cookie, activity).
 
@@ -127,7 +147,28 @@ was right; five wrong codes and the person starts again. `SignInFlow.CompleteAsy
   and signs in without a user name and without a password; after a password it is the second step. The relying party is the host the browser sees, so a
   passkey belongs to the public address of MatIdentity: changing that address loses the passkeys. The options of a ceremony stay on the server (two minutes,
   used once). The browser side is `wwwroot/js/matidentity.js`.
-- An administrator resets the second step of a person (authenticator off, passkeys removed) when a device is lost.
+- **Security keys** (`Passkey.IsSecurityKey`): the second step only. Not resident (no place on the key), user verification *preferred*, so a FIDO U2F key or one without a
+  PIN works; as the second step the assertion asks for user verification *preferred* too. A security key never signs in alone, also when the key keeps it like a passkey.
+- **Recovery codes** for any second step: they come with the first one of any kind (the authenticator app, a key) and can be made new while one is left; without any
+  second step they go.
+- **Required** (`MfaPolicyService`): the setting *Second step required* (off / for administrators / for everyone), a group (*Members have to use a second step*) and an app
+  (*This app requires a second step*, `requireMfa` in the API; the same as an app that sends `acr_values=mfa`). Who has to and has none is sent to the security page
+  (`MfaEnrolmentGuardMiddleware` for MatIdentity's pages, `/connect/authorize` and `/connect/verify` for an app) and goes on once one is set up; setting up the first one
+  counts as the second step of the sign-in the person is in. Who has one but signed in without it (a session from before) is asked for it (step-up: the second step after
+  the sign-in, `SignInFlow.BeginSecondStepAsync` with the methods so far). The last second step of a person who has to cannot be removed.
+- **How a sign-in went** (`SignInFlow.Amr`, RFC 8176) is kept in the cookie and goes into both tokens: `amr` (`pwd`, `otp` for a code of the app or a recovery code, `hwk`
+  for a key, `user` for a passkey with verification, `mfa` for two factors), `acr` (`mfa` or `pwd`) and `auth_time`. A renewal keeps them. `max_age` of an app: an older
+  sign-in (or one whose time is unknown) signs in again (`max_age=0` like `prompt=login`).
+- An administrator resets the second step of a person (authenticator off, keys and passkeys removed, recovery codes gone) when a device is lost.
+
+## Devices and native apps
+
+- **Device flow** (RFC 8628, `/connect/device`, an app with *People sign in on a device with a code*, `allowDevice` in the API): the device shows a code and the address
+  `/connect/verify`; the page *Connect a device* (`Pages/Device.cshtml` at that address, OpenIddict's passthrough) asks the person to sign in, shows which app asks and
+  connects it. The same rules as a sign-in in the browser (who may use the app, a required second step). The device then gets its tokens with the grant `device_code`.
+- **Native redirects** (RFC 8252): a loopback address (`http://127.0.0.1/signin`, `[::1]`, `localhost`) is registered without a port and works with any port
+  (`LoopbackApplicationManager`, `ClientRules.LoopbackMatches`: same host, path and query); the private schemes of the family (`info.schmoldt.<app>:/…`) are allowed as
+  sign-in addresses. A home page and a back-channel address stay http(s).
 
 ## Mail and the links in it
 

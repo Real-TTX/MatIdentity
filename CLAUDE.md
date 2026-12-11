@@ -27,7 +27,11 @@ rulebook. The accent is `#a21a50` (registered in MatDesign's `AppRegistry`; `#9d
   `identity.oidc`: the definition is valid, a binding is a client with every address, the back-channel at the internal address, the roles of the app's `/api`, a secret
   once and renewed, the list, removal only with the mark, the Connections area by hand), `MailTests`, `AccountMailTests`, `RegistrationTests`,
   `BackchannelLogoutTests`, `LockoutTests`, `AuditTests`, `ExportTests`, `PeopleAccessTests` (permissions and quotas in the tokens, the group names for an app that asks for them, a change tells the app and revokes the renewal,
-  SCIM with the key and with the key of people.scim, the actions on a person, the page of a grant), `BrandingRulesTests` (the limits and types of a brand, where it comes from) and `BrandingTests`
+  SCIM with the key and with the key of people.scim, the actions on a person, the page of a grant), `LoginRulesTests` (the e-mail address required and unique, a user name
+  that is another person's address refused everywhere, Bob/bob, sign-in without user names, `login_hint`, accounts without an address), `MigrationUpgradeTests` (a database
+  of before through the migrations), `MfaTests` (`amr`/`acr`/`auth_time`, step-up with `acr_values=mfa`, `max_age`, a required second step for everybody, administrators, a
+  group, an app, a security key without a PIN as the second step and never alone, with a real ES256 assertion), `DeviceFlowTests` (the device flow, a loopback address on any
+  port, `info.schmoldt.*`), `BrandingRulesTests` (the limits and types of a brand, where it comes from) and `BrandingTests`
   (a branded sign-in has no trace of MatIdentity, every other stays as it was, an unknown app gives no brand, the SVG with its policy, the API, only the manager brands, Forgot -> mail -> Reset stays branded, the account opened with ?brand is in its look and keeps it, without it MatIdentity's own). The site runs with `MATSMTP_*` and a public address; its mail and back-channel requests are recorded
   (`RecordingMailTransport`, `RecordingHttpHandler`), and the apps it reads roles from answer from `IdentityFactory.AppDefinitions` (`AppDefinitionHandler`): nothing leaves
   the test. The site tests share one collection (environment variables).
@@ -47,20 +51,22 @@ rulebook. The accent is `#a21a50` (registered in MatDesign's `AppRegistry`; `#9d
 
 ```
 src/MatIdentity.Core       domain, no web types
-  Entities/ Data/            User (Subject = the claim sub), UserSession, ActivityEntry, AccountToken (links in mails, hashed), ClientBranding (the look of an app's sign-in, its pictures); DbContext (+ OpenIddict's tables Oidc*), migrations
-  Auth/ Users/ Security/     sign-in and lockout, sessions in SQLite (ISessionEndListener, sid), TwoFactorService, PasskeyService, Totp, PBKDF2 hasher, secret protector;
-                             AccountTokenService + AccountMailService (reset, invitation, verification, registration), PasswordPolicy
+  Entities/ Data/            User (Subject = the claim sub; Email required and unique, Username optional without "@": UserIndexes, the indexes on lower(...)), UserSession, ActivityEntry, AccountToken (links in mails, hashed), ClientBranding (the look of an app's sign-in, its pictures); DbContext (+ OpenIddict's tables Oidc*), migrations
+  Auth/ Users/ Security/     sign-in and lockout, sessions in SQLite (ISessionEndListener, sid), TwoFactorService, PasskeyService (passkeys and security keys), MfaPolicyService
+                             (who has to use a second step: the setting, a group, an app), Totp, PBKDF2 hasher, secret protector; AccountRules (the e-mail address and the
+                             user name, docs/ARCHITECTURE.md "E-mail and user name"); AccountTokenService + AccountMailService (reset, invitation, verification, registration), PasswordPolicy
   Mail/                      MailService (MatSMTP or own SMTP), MailKit transport, MailQueue, MailTemplates
   Access/                    PermissionService (who may sign in where, with which role, permissions and quotas; app roles, permissions, quotas; which apps an app may call; WatchAsync:
                              every change that can change what someone ends up with tells the apps, IAccessChangeListener), AccessModels (AccessDecision with Permissions, Quotas, Via, Groups (names, when AppPolicy.SendsGroups);
                              PermissionInfo, QuotaInfo, GrantValues, AccessKeys), GroupService (a change of members goes through WatchAsync)
-  Clients/                   ClientModels (ClientInfo, ClientRules, ClientUpsert), ClientService (the apps over OpenIddict, their scopes app:<id>; UpsertAsync and
+  Clients/                   LoopbackApplicationManager (a loopback redirect on any port, RFC 8252), ClientModels (ClientInfo with AllowDevice, ClientRules with the native schemes info.schmoldt.*, ClientUpsert), ClientService (the apps over OpenIddict, their scopes app:<id>; UpsertAsync and
                              RemoveManagedAsync: the one way of /api/v1/clients and of the bindings of identity.oidc), TokenRevoker; BrandingModels (BrandInfo, BrandingInput, BrandingRules:
                              the limits and types of a brand) + BrandingService (docs/ARCHITECTURE.md "Branded sign-in")
   Activity/                  ActivityService (the activity list, 90 days)
   Configuration/             options, AppPaths, JsonConfigStore, SystemConfig(+Service: the settings and their rules), ConfigurationExport (JSON without secrets)
 src/MatIdentity.Web        Razor Pages, controls, endpoints, Program.cs (OpenIddict, cookie, rate limits, forwarded headers)
-  Infrastructure/            OidcEndpoints (authorize, token, userinfo, logout; the claims role, entitlements, mat_quotas, groups), BackchannelLogout (logout tokens to the apps: when sessions end and when a
+  Infrastructure/            OidcEndpoints (authorize, token, userinfo, logout; the claims role, entitlements, mat_quotas, groups, amr, acr, auth_time; acr_values=mfa, max_age, the device_code grant),
+                             MfaEnrolmentGuardMiddleware (a required second step is set up first), BackchannelLogout (logout tokens to the apps: when sessions end and when a
                              person's access in an app changes), ScimEndpoints + ScimPeople (SCIM 2.0 at /scim/v2: users, groups, grants; the key everything, the key of people.scim the people of one app), LocalUrl, SignInFlow (the end of every sign-in, the second step), PasskeyEndpoints (WebAuthn), TokenKeys, ApiAccess (X-Api-Key or token for app:matidentity),
                              IdentityBearerHandler (the scheme MatPlatform asks for a token: the same check), ClientApiEndpoints (/api/v1/clients with roles, permissions, quotas and branding; /api/v1/people/{subject}/actions),
                              SignInBranding (the brand of a sign-in: the app request in returnUrl (authorize/logout), ?brand, the cookie mid.brand; ContinueTo; X-Mat-Brand for the mails a broker triggers; AccountBrandAsync: the account with ?brand only), BrandingEndpoints (/branding/{clientId}/…), RateLimits, session validation, setup and password guards, health check
@@ -68,7 +74,7 @@ src/MatIdentity.Web        Razor Pages, controls, endpoints, Program.cs (OpenIdd
                              actions, /api/bindings, /api/connections, the form of <mat-connections />), MatSmtpSettings, MatFrameAncestors (MAT_FRAME_ANCESTORS)
   Platform/                  IdentityPlatform (MatIdentity's description: provides identity.oidc and people.scim, consumes mail.smtp; its values), IdentityBindings (IMatBindingHandler of identity.oidc:
                              a binding is a client, listed when it has a managedBy), AppRolesReader (the roles, permissions and quotas of an app's /api)
-  Pages/                     Index (your apps; figures for an administrator), Apps/ (Edit, Access, Grant: the role, permissions and quotas of one grant), Users/ (People), Groups/, Activity/, Connections/ (<mat-connections />), Settings/, Account/ (Login, TwoFactor,
+  Pages/                     Device (/connect/verify: "Connect a device", the device flow), Index (your apps; figures for an administrator), Apps/ (Edit, Access, Grant: the role, permissions and quotas of one grant), Users/ (People), Groups/, Activity/, Connections/ (<mat-connections />), Settings/, Account/ (Login, TwoFactor,
                              NoAccess, Logout, Forgot, Reset, Verify, Register, Profile: general, password, devices; Security: authenticator app, recovery codes, passkeys), Setup, StatusCode (also the errors of the protocol), Error;
                              Shared/_SignIn (the layout of the sign-in pages: _Bare, or the whole page in the look of a branded app) + _AuthLogo + _BrandHead (the head of a branded page);
                              _BrandedAccount (Profile and Security opened with ?brand: the app's look, a bar with the way back, no menu)

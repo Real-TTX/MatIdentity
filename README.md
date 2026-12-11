@@ -77,9 +77,12 @@ registers every app it installs here and gives it its sign-in.
 
 ## Screenshots
 
-### Signing in – with a password, a passkey, or both
+### Signing in – with the e-mail address, a passkey, or both
 
-The form every app sends people to. A passkey signs in without the password; whoever set up a second step is asked for it after the password.
+The form every app sends people to. Every account has an e-mail address and signs in with it; a username is optional (never with an "@", unique without regard to case,
+and the setting *Allow signing in with the username* turns it off). A passkey signs in without the password; whoever set up a second step (an authenticator app, a
+security key or a passkey) is asked for it after the password. The tokens say how: `amr`, `acr` and `auth_time`; an app may ask for a second step (`acr_values=mfa`) or a
+fresh sign-in (`max_age`), and `login_hint` fills in the field.
 
 | Sign-in | Dark |
 |---|---|
@@ -88,6 +91,23 @@ The form every app sends people to. A passkey signs in without the password; who
 | With a passkey | The second step after the password |
 |---|---|
 | ![Signing in with a passkey](docs/images/login-passkey.png) | ![The code of the authenticator app after the password](docs/images/second-step.png) |
+
+### A second step that is required
+
+*Settings* asks for one from the administrators or from everyone, a group from its members, an app from everybody who signs in to it. Who has none sets one up at the
+next sign-in, before anything else.
+
+![A second step is required: the security page at the sign-in](docs/images/security-required.png)
+
+### Connecting a device
+
+A TV, a desktop or a command-line app without a browser of its own (an app with *People sign in on a device with a code*) shows a code; the person opens
+`/connect/verify`, enters it and connects the device (the device flow, RFC 8628). Native apps receive the sign-in on a loopback address with any port or on their own
+scheme `info.schmoldt.<app>:/…` (RFC 8252).
+
+| Enter the code | Connect it | On a phone |
+|---|---|---|
+| ![Entering the code of a device](docs/images/device-enter.png) | ![Connecting MatPhoto TV](docs/images/device-connect.png) | ![Connecting a device on a phone](docs/images/mobile-device-connect.png) |
 
 ### Mail: invitations, forgotten passwords, confirmed addresses
 
@@ -145,12 +165,13 @@ An administrator sees who uses an authenticator app or a passkey, and resets it 
 
 ### The security of an account
 
-Each person sets up their own second step: an authenticator app (with recovery codes, shown once) and as many passkeys as they like.
+Each person sets up their own second step: an authenticator app, security keys (a YubiKey or any FIDO2/U2F key, as the second step only, no PIN needed) and as many
+passkeys as they like; the recovery codes (shown once) come with the first of any kind.
 Their devices are listed too; one click signs out the others.
 
-| Authenticator app and passkeys | Setting up the app | The recovery codes, once |
+| Authenticator app, security keys and passkeys | Setting up the app | The recovery codes, once |
 |---|---|---|
-| ![Authenticator app and passkeys of an account](docs/images/security-on.png) | ![The QR code of the authenticator app](docs/images/security-setup.png) | ![The recovery codes](docs/images/security-codes.png) |
+| ![Authenticator app, security keys and passkeys of an account](docs/images/security-on.png) | ![The QR code of the authenticator app](docs/images/security-setup.png) | ![The recovery codes](docs/images/security-codes.png) |
 
 ![The devices that are signed in](docs/images/account-devices.png)
 
@@ -288,7 +309,7 @@ makes a new secret (the old one stops at once) and keeps the addresses; *Remove*
 | `MatIdentity__TrustedProxies` | private networks | Who may send `X-Forwarded-*` (addresses or networks, comma-separated) |
 | `MAT_API_KEY` | – | The key of the platform API (`X-Api-Key`); Mattiverse sets it |
 | `MAT_FRAME_ANCESTORS` | – | The addresses (origins) that may show MatIdentity in a frame, separated by spaces, such as `http://localhost:8030 https://mattiverse.example.com`: Mattiverse sets its own, so it can open MatIdentity in the window of its home screen. With it, answers carry `frame-ancestors 'self' <origins>` instead of `X-Frame-Options`; anything that is not an origin (a path, `*`) is left out. Not set: nobody may frame MatIdentity. |
-| `MatIdentity__Admin__Seed` | `false` | Create the admin from `__Username` / `__Password` (headless installs; the password must be changed at the first sign-in) |
+| `MatIdentity__Admin__Seed` | `false` | Create the admin from `__Email` / `__Password` and the optional `__Username` (headless installs; the password must be changed at the first sign-in). Without an e-mail address nothing is seeded and the setup page comes |
 | `MatIdentity__RateLimits__SignIn` | `20` | Sign-in attempts a minute per address |
 | `MatIdentity__RefreshTokenReuseLeewaySeconds` | `30` | How long a used refresh token may come again (an app renewing twice in parallel); later it is a replay and ends the sign-in |
 | `MATSMTP_HOST` / `_PORT` / `_USERNAME` / `_PASSWORD` / `_FROM` / `_TLS` | – | Mail through MatSMTP (Mattiverse sets them); without them the SMTP server of *Settings*, or no mail. `_TLS`: `none`, `starttls` or `tls` |
