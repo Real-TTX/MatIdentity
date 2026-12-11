@@ -80,6 +80,7 @@ public static class ClientApiEndpoints
                 AllowSignIn = body.AllowSignIn,
                 AllowMachine = body.AllowMachine,
                 IsPublic = body.IsPublic,
+                AllowDevice = body.AllowDevice,
                 RedirectUris = body.RedirectUris,
                 PostLogoutRedirectUris = body.PostLogoutRedirectUris,
                 BackchannelLogoutUri = body.BackchannelLogoutUri,
@@ -464,7 +465,8 @@ public static class ClientApiEndpoints
         IReadOnlyList<QuotaBody>? Quotas = null,
         bool? SendsGroups = null,
         JsonElement Branding = default,
-        bool? RequireMfa = null);
+        bool? RequireMfa = null,
+        bool? AllowDevice = null);
 
     public sealed record RoleBody(string? Key, string? Label);
 

@@ -142,7 +142,12 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 // OpenID Connect: OpenIddict as the server, its own validation for the platform API
 // ---------------------------------------------------------------------------
 builder.Services.AddOpenIddict()
-    .AddCore(options => options.UseEntityFrameworkCore().UseDbContext<MatIdentityDbContext>().ReplaceDefaultEntities<long>())
+    .AddCore(options =>
+    {
+        options.UseEntityFrameworkCore().UseDbContext<MatIdentityDbContext>().ReplaceDefaultEntities<long>();
+        // A native app on a loopback address may use any port (RFC 8252 7.3).
+        options.ReplaceApplicationManager(typeof(MatIdentity.Core.Clients.LoopbackApplicationManager<>));
+    })
     .AddServer(options =>
     {
         options.SetAuthorizationEndpointUris("connect/authorize")
@@ -151,11 +156,14 @@ builder.Services.AddOpenIddict()
             .SetEndSessionEndpointUris("connect/logout")
             .SetIntrospectionEndpointUris("connect/introspect")
             .SetRevocationEndpointUris("connect/revoke")
+            .SetDeviceAuthorizationEndpointUris("connect/device")
+            .SetEndUserVerificationEndpointUris("connect/verify")
             .SetJsonWebKeySetEndpointUris(".well-known/jwks");
 
         options.AllowAuthorizationCodeFlow()
             .AllowRefreshTokenFlow()
             .AllowClientCredentialsFlow()
+            .AllowDeviceAuthorizationFlow()
             .RequireProofKeyForCodeExchange();
 
         // The app scopes (app:<id>) are in the database; OpenIddict finds them there.
@@ -184,6 +192,8 @@ builder.Services.AddOpenIddict()
             .EnableTokenEndpointPassthrough()
             .EnableUserInfoEndpointPassthrough()
             .EnableEndSessionEndpointPassthrough()
+            // The page "Connect a device" (Pages/Device.cshtml at /connect/verify) answers the code the person typed in.
+            .EnableEndUserVerificationEndpointPassthrough()
             .EnableStatusCodePagesIntegration()
             // The container speaks http; TLS ends at the reverse proxy in front of it.
             .DisableTransportSecurityRequirement();

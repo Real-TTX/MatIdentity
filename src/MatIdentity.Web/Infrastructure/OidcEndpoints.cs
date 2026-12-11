@@ -52,9 +52,9 @@ public static class OidcEndpoints
         var forceLogin = request.HasPromptValue(PromptValues.Login);
         var user = cookie.Succeeded && cookie.Principal.GetUserId() is { } id ? await users.GetAsync(id, http.RequestAborted) : null;
 
-        // max_age: a sign-in older than that (or one whose time is unknown) is not good enough; the person signs in again.
+        // max_age: a sign-in older than that (or one whose time is unknown) is not good enough; the person signs in again (max_age=0: always, like prompt=login).
         if (user is not null && request.MaxAge is { } maxAge
-            && (cookie.Principal!.GetAuthTime() is not { } authTime || time.GetUtcNow().ToUnixTimeSeconds() - authTime > maxAge))
+            && (maxAge == 0 || cookie.Principal!.GetAuthTime() is not { } authTime || time.GetUtcNow().ToUnixTimeSeconds() - authTime > maxAge))
         {
             forceLogin = true;
         }
@@ -149,7 +149,7 @@ public static class OidcEndpoints
             return Results.SignIn(new ClaimsPrincipal(identity), properties: null, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         }
 
-        if (request.IsAuthorizationCodeGrantType() || request.IsRefreshTokenGrantType())
+        if (request.IsAuthorizationCodeGrantType() || request.IsRefreshTokenGrantType() || request.IsDeviceCodeGrantType())
         {
             // The principal of the code or the refresh token; the person is read again, so a disabled account or a new role takes effect at once.
             var result = await http.AuthenticateAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);

@@ -27,6 +27,12 @@ public sealed record ClientInfo
     /// <summary>A public client (a browser or phone app without a secret): sign-in only, PKCE enforced.</summary>
     public bool IsPublic { get; init; }
 
+    /// <summary>
+    /// A device without a browser of its own (a TV, a desktop or command-line app) signs people in with a code they confirm at <c>/connect/verify</c> (the device flow,
+    /// RFC 8628).
+    /// </summary>
+    public bool AllowDevice { get; init; }
+
     public IReadOnlyList<string> RedirectUris { get; init; } = [];
 
     public IReadOnlyList<string> PostLogoutRedirectUris { get; init; } = [];
@@ -72,6 +78,8 @@ public sealed record ClientUpsert
     public bool? AllowMachine { get; init; }
 
     public bool? IsPublic { get; init; }
+
+    public bool? AllowDevice { get; init; }
 
     /// <summary>The mark of the caller (<c>mattiverse</c>, <c>manual</c>): a caller removes only what carries its own mark.</summary>
     public string? ManagedBy { get; init; }
@@ -142,16 +150,43 @@ public static partial class ClientRules
 
     public static bool IsValidClientId(string? value) => value is not null && ClientIdRegex().IsMatch(value);
 
+    /// <summary>The start of the private schemes of the native apps of the family (RFC 8252 7.1: a reversed domain name that is ours, like <c>info.schmoldt.matphoto</c>).</summary>
+    public const string NativeSchemePrefix = "info.schmoldt.";
+
     /// <summary>
-    /// A redirect address is absolute, http or https, without a fragment. Plain http is only allowed for localhost-like hosts and private
-    /// networks would be a guess, so it is allowed everywhere: MatIdentity runs at home behind a proxy, and many apps there are http.
+    /// A redirect address is absolute and without a fragment: http or https (plain http is only allowed for localhost-like hosts and private networks would be a guess,
+    /// so it is allowed everywhere: MatIdentity runs at home behind a proxy, and many apps there are http), or the private scheme of a native app of the family
+    /// (<c>info.schmoldt.matphoto:/signin</c>, RFC 8252 7.1). A loopback address (<c>http://127.0.0.1/signin</c>) works with any port (RFC 8252 7.3,
+    /// <see cref="LoopbackMatches"/>).
     /// </summary>
     public static bool IsValidRedirectUri(string value)
         => Uri.TryCreate(value, UriKind.Absolute, out var uri)
-           && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
+           && (IsWebAddress(uri) || IsNativeScheme(uri.Scheme))
            && string.IsNullOrEmpty(uri.Fragment);
 
-    public static bool IsValidHomeUrl(string value) => IsValidRedirectUri(value);
+    /// <summary>The address of an app's page: only http or https.</summary>
+    public static bool IsValidHomeUrl(string value)
+        => Uri.TryCreate(value, UriKind.Absolute, out var uri) && IsWebAddress(uri) && string.IsNullOrEmpty(uri.Fragment);
+
+    private static bool IsWebAddress(Uri uri) => uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp;
+
+    /// <summary>A private scheme of a native app of the family: <c>info.schmoldt.</c> and at least one more part of letters, digits, "-" or ".".</summary>
+    public static bool IsNativeScheme(string scheme)
+        => scheme.StartsWith(NativeSchemePrefix, StringComparison.OrdinalIgnoreCase) && scheme.Length > NativeSchemePrefix.Length
+           && scheme.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '+') && !scheme.EndsWith('.');
+
+    /// <summary>
+    /// A native app on this computer listens on a loopback address with a port the system gave it (RFC 8252 7.3): <paramref name="requested"/> matches the registered
+    /// <paramref name="registered"/> when both are http on the same loopback host (127.0.0.1, [::1] or localhost) with the same path and query; the port may differ.
+    /// </summary>
+    public static bool LoopbackMatches(string registered, string requested)
+        => Uri.TryCreate(registered, UriKind.Absolute, out var a) && Uri.TryCreate(requested, UriKind.Absolute, out var b)
+           && a.Scheme == Uri.UriSchemeHttp && b.Scheme == Uri.UriSchemeHttp
+           && a.IsLoopback && b.IsLoopback
+           && string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase)
+           && string.Equals(a.AbsolutePath, b.AbsolutePath, StringComparison.Ordinal)
+           && string.Equals(a.Query, b.Query, StringComparison.Ordinal)
+           && string.IsNullOrEmpty(b.Fragment) && string.IsNullOrEmpty(b.UserInfo);
 
     /// <summary>Splits a text field of addresses (one per line, or separated by spaces or commas) into a clean list without duplicates.</summary>
     public static IReadOnlyList<string> SplitUris(string? text)
@@ -178,9 +213,9 @@ public static partial class ClientRules
             errors["displayName"] = "Please enter a name of up to 100 characters.";
         }
 
-        if (!client.AllowSignIn && !client.AllowMachine)
+        if (!client.AllowSignIn && !client.AllowMachine && !client.AllowDevice)
         {
-            errors["allowSignIn"] = "Choose at least one: people sign in, or the app calls other apps.";
+            errors["allowSignIn"] = "Choose at least one: people sign in, people sign in on a device, or the app calls other apps.";
         }
 
         if (client.IsPublic && client.AllowMachine)
@@ -195,7 +230,7 @@ public static partial class ClientRules
 
         if (client.RedirectUris.FirstOrDefault(u => !IsValidRedirectUri(u)) is { } badRedirect)
         {
-            errors["redirectUris"] = $"\"{badRedirect}\" is not an absolute http or https address without #.";
+            errors["redirectUris"] = $"\"{badRedirect}\" is not an absolute http or https address without #, nor one of the scheme {NativeSchemePrefix}… of a native app.";
         }
 
         if (client.PostLogoutRedirectUris.FirstOrDefault(u => !IsValidRedirectUri(u)) is { } badLogout)
@@ -203,7 +238,7 @@ public static partial class ClientRules
             errors["postLogoutRedirectUris"] = $"\"{badLogout}\" is not an absolute http or https address without #.";
         }
 
-        if (!string.IsNullOrWhiteSpace(client.BackchannelLogoutUri) && !IsValidRedirectUri(client.BackchannelLogoutUri))
+        if (!string.IsNullOrWhiteSpace(client.BackchannelLogoutUri) && !IsValidHomeUrl(client.BackchannelLogoutUri))
         {
             errors["backchannelLogoutUri"] = "Enter an absolute http or https address without #, like http://matsplit:8080/signout-backchannel.";
         }

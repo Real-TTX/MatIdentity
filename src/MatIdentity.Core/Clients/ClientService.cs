@@ -117,6 +117,22 @@ public sealed class ClientService
             descriptor.Requirements.Add(Requirements.Features.ProofKeyForCodeExchange);
         }
 
+        if (client.AllowDevice)
+        {
+            // The device flow (RFC 8628): the device asks for a code, the person confirms it at /connect/verify, the device gets the tokens.
+            descriptor.Permissions.UnionWith(
+            [
+                Permissions.Endpoints.DeviceAuthorization,
+                Permissions.Endpoints.Token,
+                Permissions.Endpoints.EndSession,
+                Permissions.GrantTypes.DeviceCode,
+                Permissions.GrantTypes.RefreshToken,
+                Permissions.Scopes.Email,
+                Permissions.Scopes.Profile,
+                Permissions.Scopes.Roles,
+            ]);
+        }
+
         if (client.AllowMachine)
         {
             descriptor.Permissions.Add(Permissions.Endpoints.Token);
@@ -208,6 +224,7 @@ public sealed class ClientService
             AllowSignIn = upsert.AllowSignIn ?? existing?.AllowSignIn ?? true,
             AllowMachine = upsert.AllowMachine ?? existing?.AllowMachine ?? false,
             IsPublic = upsert.IsPublic ?? existing?.IsPublic ?? false,
+            AllowDevice = upsert.AllowDevice ?? existing?.AllowDevice ?? false,
             RedirectUris = upsert.RedirectUris ?? existing?.RedirectUris ?? [],
             PostLogoutRedirectUris = upsert.PostLogoutRedirectUris ?? existing?.PostLogoutRedirectUris ?? [],
             BackchannelLogoutUri = upsert.BackchannelLogoutUri ?? existing?.BackchannelLogoutUri,
@@ -395,6 +412,7 @@ public sealed class ClientService
             IsPublic = await _applications.GetClientTypeAsync(app, ct) == ClientTypes.Public,
             AllowSignIn = permissions.Contains(Permissions.GrantTypes.AuthorizationCode),
             AllowMachine = permissions.Contains(Permissions.GrantTypes.ClientCredentials),
+            AllowDevice = permissions.Contains(Permissions.GrantTypes.DeviceCode),
             RedirectUris = [.. await _applications.GetRedirectUrisAsync(app, ct)],
             PostLogoutRedirectUris = [.. await _applications.GetPostLogoutRedirectUrisAsync(app, ct)],
             HomeUrl = properties.TryGetValue(HomeProperty, out var home) && home.ValueKind == JsonValueKind.String ? home.GetString() : null,

@@ -76,6 +76,9 @@ public class EditModel : PageModel
 
         public bool IsPublic { get; set; }
 
+        /// <summary>People sign in on a device with a code (the device flow).</summary>
+        public bool AllowDevice { get; set; }
+
         [Display(Name = "Sign-in addresses")]
         public string? RedirectUris { get; set; }
 
@@ -150,6 +153,7 @@ public class EditModel : PageModel
             AllowSignIn = Input.AllowSignIn,
             AllowMachine = Input.AllowMachine,
             IsPublic = existing?.IsPublic ?? Input.IsPublic,
+            AllowDevice = Input.AllowDevice,
             RedirectUris = Input.AllowSignIn ? ClientRules.SplitUris(Input.RedirectUris) : [],
             PostLogoutRedirectUris = Input.AllowSignIn ? ClientRules.SplitUris(Input.PostLogoutRedirectUris) : [],
             BackchannelLogoutUri = Input.AllowSignIn ? Input.BackchannelLogoutUri : null,
@@ -223,6 +227,7 @@ public class EditModel : PageModel
             AllowSignIn = client.AllowSignIn,
             AllowMachine = client.AllowMachine,
             IsPublic = client.IsPublic,
+            AllowDevice = client.AllowDevice,
             RedirectUris = string.Join('\n', client.RedirectUris),
             PostLogoutRedirectUris = string.Join('\n', client.PostLogoutRedirectUris),
             BackchannelLogoutUri = client.BackchannelLogoutUri,

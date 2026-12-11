@@ -1,0 +1,70 @@
+@page "/connect/verify"
+@model MatIdentity.Web.Pages.DeviceModel
+@{
+    Layout = "_SignIn";
+    ViewData["Title"] = "Connect a device";
+}
+
+<div class="mat-auth__card">
+    <div class="mat-auth__brand">
+        <partial name="_AuthLogo" />
+        <h1>Connect a device</h1>
+        @if (Model.Done)
+        {
+            <p class="mat-muted">The device is connected. Go back to it: it signs you in by itself.</p>
+        }
+        else if (Model.Denied)
+        {
+            <p class="mat-muted">The device was not connected.</p>
+        }
+        else if (Model.AppName is not null)
+        {
+            <p class="mat-muted"><strong>@Model.AppName</strong> asks to sign in as you on a device. Connect it only if the code is the one the device shows now.</p>
+        }
+        else
+        {
+            <p class="mat-muted">Enter the code your TV, computer or app shows.</p>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <div class="mat-alert mat-alert--danger" role="alert"><icon name="x-circle" /><div class="mat-alert__body">@Model.ErrorMessage</div></div>
+    }
+
+    @if (Model.Done)
+    {
+        <div class="mat-alert mat-alert--success" role="status"><icon name="check-circle" /><div class="mat-alert__body">Done. You can close this page.</div></div>
+        <a class="mat-btn mat-btn--ghost mat-btn--block" href="/">To your apps</a>
+    }
+    else if (Model.Denied)
+    {
+        <a class="mat-btn mat-btn--ghost mat-btn--block" href="/connect/verify">Enter another code</a>
+    }
+    else if (Model.AppName is not null)
+    {
+        <form method="post" class="mat-form" novalidate>
+            <input type="hidden" name="user_code" value="@Model.UserCode" />
+            <dl class="mat-kv">
+                <dt>App</dt><dd>@Model.AppName</dd>
+                <dt>Code</dt><dd class="mat-mono">@Model.UserCode</dd>
+                <dt>Signed in as</dt><dd>@User.GetDisplayName()</dd>
+            </dl>
+            <div class="mat-btn-row mat-btn-row--plain">
+                <button type="submit" class="mat-btn mat-btn--primary mat-btn--block" asp-page-handler="Accept"><icon name="check" /><span>Connect</span></button>
+                <button type="submit" class="mat-btn mat-btn--secondary mat-btn--block" asp-page-handler="Deny"><icon name="x" /><span>Do not connect</span></button>
+            </div>
+        </form>
+    }
+    else
+    {
+        <form method="get" action="/connect/verify" class="mat-form" novalidate>
+            <mat-field label="Code" for-id="user-code" hint="Like ABCD-1234. Upper or lower case does not matter.">
+                <input id="user-code" name="user_code" class="mat-input mat-mono" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" autofocus required data-msg-required="Please enter the code." value="@Model.UserCode" />
+            </mat-field>
+            <div class="mat-btn-row mat-btn-row--plain">
+                <button type="submit" class="mat-btn mat-btn--primary mat-btn--block"><icon name="arrow-right" /><span>Next</span></button>
+            </div>
+        </form>
+    }
+</div>
