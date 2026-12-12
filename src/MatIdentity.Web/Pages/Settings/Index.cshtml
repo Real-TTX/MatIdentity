@@ -50,6 +50,14 @@
                 </label>
                 <span class="mat-hint">The e-mail address always signs in. Off: the sign-in field asks for the e-mail address only.</span>
             </div>
+            <div class="mat-field mat-field--full">
+                <span class="mat-label">Code by e-mail</span>
+                <label class="mat-check">
+                    <input asp-for="Input.AllowEmailCode" type="checkbox" />
+                    <span class="mat-check__text">Offer a code by e-mail when the second step is not at hand</span>
+                </label>
+                <span class="mat-hint">For people with a second step and a confirmed address, with mail. Then the mailbox alone opens an account (a new password and the code both come by mail).</span>
+            </div>
             <mat-field label="Second step required" asp-for="Input.MfaRequired" hint="Who has to use an authenticator app, a security key or a passkey after the password; they set one up at their next sign-in. A group or an app can ask for it as well.">
                 <select asp-for="Input.MfaRequired" class="mat-select">
                     <option value="Off">Off</option>

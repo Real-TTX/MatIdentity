@@ -167,7 +167,8 @@ An administrator sees who uses an authenticator app or a passkey, and resets it 
 
 Each person sets up their own second step: an authenticator app, security keys (a YubiKey or any FIDO2/U2F key, as the second step only, no PIN needed) and as many
 passkeys as they like; the recovery codes (shown once) come with the first of any kind.
-Their devices are listed too; one click signs out the others.
+Their devices are listed too; one click signs out the others. Phone or key not at hand? If an administrator allows it (*Settings > Code by e-mail*, off by default),
+the second step offers a code by mail to the confirmed address (ten minutes, once, at most five an hour).
 
 | Authenticator app, security keys and passkeys | Setting up the app | The recovery codes, once |
 |---|---|---|
@@ -309,7 +310,8 @@ makes a new secret (the old one stops at once) and keeps the addresses; *Remove*
 | `MatIdentity__TrustedProxies` | private networks | Who may send `X-Forwarded-*` (addresses or networks, comma-separated) |
 | `MAT_API_KEY` | – | The key of the platform API (`X-Api-Key`); Mattiverse sets it |
 | `MAT_FRAME_ANCESTORS` | – | The addresses (origins) that may show MatIdentity in a frame, separated by spaces, such as `http://localhost:8030 https://mattiverse.example.com`: Mattiverse sets its own, so it can open MatIdentity in the window of its home screen. With it, answers carry `frame-ancestors 'self' <origins>` instead of `X-Frame-Options`; anything that is not an origin (a path, `*`) is left out. Not set: nobody may frame MatIdentity. |
-| `MatIdentity__Admin__Seed` | `false` | Create the admin from `__Email` / `__Password` and the optional `__Username` (headless installs; the password must be changed at the first sign-in). Without an e-mail address nothing is seeded and the setup page comes |
+| `MatIdentity__Admin__Seed` | `false` | Create the first administrator on an empty database from `MatIdentity__Admin__Email` (required: every account signs in with its e-mail address), `__Password` and the optional `__Username` (headless installs; the password must be changed at the first sign-in). Without `__Email` nothing is created, the log says so (an error at start), and the setup page stays open: whoever opens `/Setup` first becomes the administrator. An install of before the e-mail rules that set only `__Username=admin` needs `__Email` added |
+| `MatIdentity__Admin__Email` | – | The e-mail address of the seeded administrator (with `__Seed`) |
 | `MatIdentity__RateLimits__SignIn` | `20` | Sign-in attempts a minute per address |
 | `MatIdentity__RefreshTokenReuseLeewaySeconds` | `30` | How long a used refresh token may come again (an app renewing twice in parallel); later it is a replay and ends the sign-in |
 | `MATSMTP_HOST` / `_PORT` / `_USERNAME` / `_PASSWORD` / `_FROM` / `_TLS` | – | Mail through MatSMTP (Mattiverse sets them); without them the SMTP server of *Settings*, or no mail. `_TLS`: `none`, `starttls` or `tls` |

@@ -61,6 +61,9 @@ builder.Services.AddDbContext<MatIdentityDbContext>(options =>
 {
     options.UseSqlite(appPaths.SqliteConnectionString);
     options.UseOpenIddict<long>();
+    // The steps of a migration that cannot run in a transaction (PRAGMA foreign_keys around a rebuild of a table) are covered by the copy that
+    // DatabaseService.MigrateAsync writes before an update and puts back when it fails; the warning would only repeat that at every new start.
+    options.ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.NonTransactionalMigrationOperationWarning));
 });
 
 builder.Services.AddHttpContextAccessor();

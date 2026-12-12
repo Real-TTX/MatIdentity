@@ -83,6 +83,8 @@ public class IndexModel : PageModel
 
         public bool AllowUsernameSignIn { get; set; } = true;
 
+        public bool AllowEmailCode { get; set; }
+
         public MfaScope MfaRequired { get; set; }
 
         public string? SmtpHost { get; set; }
@@ -112,6 +114,7 @@ public class IndexModel : PageModel
             PasswordMinLength = config.PasswordMinLength,
             AllowRegistration = config.AllowRegistration,
             AllowUsernameSignIn = config.AllowUsernameSignIn,
+            AllowEmailCode = config.AllowEmailCode,
             MfaRequired = config.MfaRequired,
             SmtpHost = config.SmtpHost,
             SmtpPort = config.SmtpPort,
@@ -145,6 +148,7 @@ public class IndexModel : PageModel
         config.PasswordMinLength = Input.PasswordMinLength;
         config.AllowRegistration = Input.AllowRegistration;
         config.AllowUsernameSignIn = Input.AllowUsernameSignIn;
+        config.AllowEmailCode = Input.AllowEmailCode;
         config.MfaRequired = Enum.IsDefined(Input.MfaRequired) ? Input.MfaRequired : MfaScope.Off;
         if (!Relay.IsConfigured)
         {

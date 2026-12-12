@@ -29,7 +29,7 @@ rulebook. The accent is `#a21a50` (registered in MatDesign's `AppRegistry`; `#9d
   `BackchannelLogoutTests`, `LockoutTests`, `AuditTests`, `ExportTests`, `PeopleAccessTests` (permissions and quotas in the tokens, the group names for an app that asks for them, a change tells the app and revokes the renewal,
   SCIM with the key and with the key of people.scim, the actions on a person, the page of a grant), `LoginRulesTests` (the e-mail address required and unique, a user name
   that is another person's address refused everywhere, Bob/bob, sign-in without user names, `login_hint`, accounts without an address), `MigrationUpgradeTests` (a database
-  of before through the migrations), `MfaTests` (`amr`/`acr`/`auth_time`, step-up with `acr_values=mfa`, `max_age`, a required second step for everybody, administrators, a
+  of before through the migrations; the copy before an update put back when a step fails or a process stopped in the middle), `EmailCodeTests` (the code by e-mail: off by default, limits, once, only for its address), `MfaTests` (`amr`/`acr`/`auth_time`, step-up with `acr_values=mfa`, `max_age`, a required second step for everybody, administrators, a
   group, an app, a security key without a PIN as the second step and never alone, with a real ES256 assertion), `DeviceFlowTests` (the device flow, a loopback address on any
   port, `info.schmoldt.*`), `BrandingRulesTests` (the limits and types of a brand, where it comes from) and `BrandingTests`
   (a branded sign-in has no trace of MatIdentity, every other stays as it was, an unknown app gives no brand, the SVG with its policy, the API, only the manager brands, Forgot -> mail -> Reset stays branded, the account opened with ?brand is in its look and keeps it, without it MatIdentity's own). The site runs with `MATSMTP_*` and a public address; its mail and back-channel requests are recorded
@@ -51,8 +51,8 @@ rulebook. The accent is `#a21a50` (registered in MatDesign's `AppRegistry`; `#9d
 
 ```
 src/MatIdentity.Core       domain, no web types
-  Entities/ Data/            User (Subject = the claim sub; Email required and unique, Username optional without "@": UserIndexes, the indexes on lower(...)), UserSession, ActivityEntry, AccountToken (links in mails, hashed), ClientBranding (the look of an app's sign-in, its pictures); DbContext (+ OpenIddict's tables Oidc*), migrations
-  Auth/ Users/ Security/     sign-in and lockout, sessions in SQLite (ISessionEndListener, sid), TwoFactorService, PasskeyService (passkeys and security keys), MfaPolicyService
+  Entities/ Data/            User (Subject = the claim sub; Email required and unique, Username optional without "@": UserIndexes, the indexes on lower(...)), UserSession, ActivityEntry, AccountToken (links in mails, hashed), ClientBranding (the look of an app's sign-in, its pictures); DbContext (+ OpenIddict's tables Oidc*), migrations; DatabaseService.MigrateAsync (a copy before an update, put back when it fails: docs/ARCHITECTURE.md "Updates of the schema")
+  Auth/ Users/ Security/     sign-in and lockout, sessions in SQLite (ISessionEndListener, sid), TwoFactorService, EmailCodeService (a code by mail as the way out of the second step, setting AllowEmailCode), PasskeyService (passkeys and security keys), MfaPolicyService
                              (who has to use a second step: the setting, a group, an app), Totp, PBKDF2 hasher, secret protector; AccountRules (the e-mail address and the
                              user name, docs/ARCHITECTURE.md "E-mail and user name"); AccountTokenService + AccountMailService (reset, invitation, verification, registration), PasswordPolicy
   Mail/                      MailService (MatSMTP or own SMTP), MailKit transport, MailQueue, MailTemplates

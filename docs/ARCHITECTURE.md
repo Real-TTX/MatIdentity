@@ -43,6 +43,16 @@ of its own, never the `Id` and never the user name.
 **The exception:** the four tables of OpenIddict (`OidcApplication`, `OidcAuthorization`, `OidcScope`, `OidcToken`) have the BIGINT key and PascalCase names,
 but OpenIddict's columns and no soft delete: OpenIddict prunes its tokens itself, and a removed app must really be gone.
 
+**Updates of the schema.** The migrations run at every start (`DatabaseService.MigrateAsync`). Not every step can run in a transaction: SQLite switches its foreign
+keys off only outside one (`PRAGMA foreign_keys`), and EF Core needs them off to rebuild a table, such as `User` in `LoginEmailAndMfa` (the user name became
+optional) – with them on, dropping the old table would delete every session, grant, membership, passkey and token by cascade. Such a migration commits in parts, and a
+process stopped between them (Mattiverse restarts the stack during an update) would leave a database that no migration can bring forward. So before an update of a
+database with data MatIdentity writes a copy next to it (`matidentity.db.before-update`, `VACUUM INTO`); when the migrations fail it puts the copy back and runs them
+once more, also at the next start after a process was stopped; when they fail again the database is as before and the start fails with the name of the copy. After a
+successful update the copy is removed. EF Core's warning about the step outside the transaction (`NonTransactionalMigrationOperationWarning`) is switched off in
+`Program.cs` for that reason. `MigrationUpgradeTests` checks a database of before through the migrations, a step that fails once, one that keeps failing, and a process
+stopped in the middle.
+
 ## The platform contract
 
 MatIdentity speaks contract 2 of docs/PLATFORM.md (MatDesign) through the shared package **MatPlatform** (a copy in `src/MatIdentity.Web/MatPlatform/`, never edited
@@ -159,6 +169,18 @@ was right; five wrong codes and the person starts again. `SignInFlow.CompleteAsy
 - **How a sign-in went** (`SignInFlow.Amr`, RFC 8176) is kept in the cookie and goes into both tokens: `amr` (`pwd`, `otp` for a code of the app or a recovery code, `hwk`
   for a key, `user` for a passkey with verification, `mfa` for two factors), `acr` (`mfa` or `pwd`) and `auth_time`. A renewal keeps them. `max_age` of an app: an older
   sign-in (or one whose time is unknown) signs in again (`max_age=0` like `prompt=login`).
+- **A code by e-mail** (`EmailCodeService`, the setting *Code by e-mail*, `allowEmailCode`, **off by default**): the way out when the phone or the key is not at hand.
+  Offered on the page of the second step to a person who has a second step and a confirmed address, with mail; six random digits, only a salted SHA-256 hash kept
+  (`AccountToken` of the purpose `SignInCode`), ten minutes, once, only for the address it went to; a new one ends the old; at most one a minute and five an hour per
+  person, on top of the sign-in limit of the page. Wrong codes count like the other wrong codes (five end the attempt, ten in a row lock the account). The mail goes
+  through `MailQueue`; the activity list notes *Sign-in code sent by mail*, the sign-in *with a code by e-mail*, `amr` `otp`. Why off by default: with it the mailbox
+  alone opens an account (a new password by mail, then the code by mail), so it is a choice of the administrator.
+- **OATH hardware tokens (not built, a sketch).** Tokens with a fixed secret (TOTP or HOTP, such as a Feitian/Token2 card or a YubiKey in OATH mode) come with a seed file
+  from the vendor (PSKC, RFC 6030, often encrypted with a pre-shared key; or a CSV of serial number and Base32 secret). An import would read the file on a page of the
+  administrator (*People > Hardware tokens*), keep each secret encrypted like `TotpSecret` in a table `HardwareToken` (serial, algorithm SHA-1/256, digits 6/8,
+  period or counter, the last step or counter, `UserId` once assigned) and let an administrator assign a token to a person; `TwoFactorService.VerifyAsync` would then
+  also check that person's tokens (HOTP with a look-ahead window of, say, ten and a resync with two codes in a row). Open: which formats the owner's tokens come in,
+  whether the seed file is encrypted, and whether a person may assign a token to themselves with its serial and a code.
 - An administrator resets the second step of a person (authenticator off, keys and passkeys removed, recovery codes gone) when a device is lost.
 
 ## Devices and native apps

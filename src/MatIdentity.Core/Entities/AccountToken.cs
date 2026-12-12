@@ -11,6 +11,9 @@ public enum AccountTokenPurpose
 
     /// <summary>The person confirms the e-mail address (<c>email_verified</c>, 48 hours).</summary>
     EmailVerification = 3,
+
+    /// <summary>A code by mail for the second step of a sign-in, the way out when the phone or the key is not at hand (10 minutes; see EmailCodeService).</summary>
+    SignInCode = 4,
 }
 
 /// <summary>

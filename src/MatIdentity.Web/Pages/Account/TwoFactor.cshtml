@@ -6,6 +6,11 @@
     var lead = Model.HasAuthenticator
         ? "Enter the code of your authenticator app" + (Model.HasPasskey ? ", or use your security key or passkey." : ".")
         : Model.HasRecoveryCodes ? "Use your security key or passkey, or one of your recovery codes." : "Use your security key or passkey.";
+    var codeLabel = Model.HasAuthenticator ? "Code" : Model.EmailCodeOpen && !Model.HasRecoveryCodes ? "Code from the e-mail" : Model.EmailCodeOpen ? "Code" : "Recovery code";
+    var codeHint = Model.HasAuthenticator
+        ? (Model.EmailCodeOpen ? "Six digits, from your app or the e-mail. A recovery code works here too." : "Six digits. Lost your phone? A recovery code works here too.")
+        : Model.EmailCodeOpen ? (Model.HasRecoveryCodes ? "The six digits of the e-mail, or a recovery code like abcde-12345." : "The six digits of the e-mail.") : "Like abcde-12345.";
+    var numeric = Model.HasAuthenticator || (Model.EmailCodeOpen && !Model.HasRecoveryCodes);
 }
 
 <div class="mat-auth__card">
@@ -14,6 +19,11 @@
         <h1>One more step</h1>
         <p class="mat-muted">@lead</p>
     </div>
+
+    @if (!string.IsNullOrEmpty(Model.InfoMessage))
+    {
+        <div class="mat-alert mat-alert--success" role="status"><icon name="mail" /><div class="mat-alert__body">@Model.InfoMessage</div></div>
+    }
 
     @if (!string.IsNullOrEmpty(Model.ErrorMessage))
     {
@@ -33,15 +43,23 @@
         <form method="post" class="mat-form" novalidate>
             <input type="hidden" asp-for="ReturnUrl" />
             <partial name="_ValidationSummary" />
-            <mat-field label="@(Model.HasAuthenticator ? "Code" : "Recovery code")" asp-for="Code" hint="@(Model.HasAuthenticator ? "Six digits. Lost your phone? A recovery code works here too." : "Like abcde-12345.")">
-                <input asp-for="Code" class="mat-input mat-mono" autocomplete="one-time-code" inputmode="@(Model.HasAuthenticator ? "numeric" : "text")" autofocus required data-msg-required="Please enter the code." />
+            <mat-field label="@codeLabel" asp-for="Code" hint="@codeHint">
+                <input asp-for="Code" class="mat-input mat-mono" autocomplete="one-time-code" inputmode="@(numeric ? "numeric" : "text")" autofocus required data-msg-required="Please enter the code." />
             </mat-field>
             <div class="mat-btn-row mat-btn-row--plain">
                 <button type="submit" class="mat-btn @(Model.HasPasskey ? "mat-btn--secondary" : "mat-btn--primary") mat-btn--block"><icon name="check" /><span>Continue</span></button>
             </div>
         </form>
     }
-    else
+
+    @if (Model.EmailCodeOffered)
+    {
+        <form method="post" asp-page-handler="SendCode">
+            <input type="hidden" asp-for="ReturnUrl" />
+            <button type="submit" class="mat-btn mat-btn--ghost mat-btn--block" data-email-code><icon name="mail" /><span>@(Model.EmailCodeOpen ? "Send a new code by e-mail" : "Send a code by e-mail")</span></button>
+        </form>
+    }
+    else if (!Model.AcceptsCode)
     {
         <p class="mat-hint">No key at hand? An administrator can reset your second step.</p>
     }

@@ -24,9 +24,11 @@ public class TwoFactorModel : PageModel
     private readonly ActivityService _activity;
     private readonly PasskeyService _passkeys;
     private readonly AuthService _auth;
+    private readonly EmailCodeService _emailCodes;
 
-    public TwoFactorModel(TwoFactorService twoFactor, UserService users, ActivityService activity, PasskeyService passkeys, AuthService auth)
+    public TwoFactorModel(TwoFactorService twoFactor, UserService users, ActivityService activity, PasskeyService passkeys, AuthService auth, EmailCodeService emailCodes)
     {
+        _emailCodes = emailCodes;
         _auth = auth;
         _twoFactor = twoFactor;
         _users = users;
@@ -51,8 +53,20 @@ public class TwoFactorModel : PageModel
     /// <summary>Recovery codes are left (they come with the first second step of any kind).</summary>
     public bool HasRecoveryCodes { get; private set; }
 
-    /// <summary>The field for a code: for the authenticator app or a recovery code.</summary>
-    public bool AcceptsCode => HasAuthenticator || HasRecoveryCodes;
+    /// <summary>The person may ask for a code by mail (the setting, a confirmed address, mail).</summary>
+    public bool EmailCodeOffered { get; private set; }
+
+    /// <summary>A code by mail is open: the field takes it.</summary>
+    public bool EmailCodeOpen { get; private set; }
+
+    /// <summary>Where the code went, partly hidden.</summary>
+    public string MaskedEmail { get; private set; } = string.Empty;
+
+    /// <summary>What became of the request for a code by mail.</summary>
+    public string? InfoMessage { get; private set; }
+
+    /// <summary>The field for a code: for the authenticator app, a recovery code or a code by mail.</summary>
+    public bool AcceptsCode => HasAuthenticator || HasRecoveryCodes || EmailCodeOpen;
 
     /// <summary>Back to the password, for the same app.</summary>
     public string CancelUrl => "/Account/Login" + (string.IsNullOrEmpty(ReturnUrl) ? string.Empty : "?returnUrl=" + Uri.EscapeDataString(ReturnUrl));
@@ -75,7 +89,8 @@ public class TwoFactorModel : PageModel
         }
 
         var (ok, recovery) = await _twoFactor.VerifyAsync(user.Id, Code, HttpContext.RequestAborted);
-        if (!ok)
+        var byMail = !ok && await _emailCodes.VerifyAsync(user, Code, HttpContext.RequestAborted);
+        if (!ok && !byMail)
         {
             await _activity.WriteAsync(ActivityKind.SignInFailed, user, ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(), detail: "Wrong code", ct: HttpContext.RequestAborted);
             // Wrong codes count like wrong passwords: ten in a row lock the account (the five-try limit alone could be restarted with the password).
@@ -92,13 +107,48 @@ public class TwoFactorModel : PageModel
                 return RedirectToPage("/Account/Login", new { returnUrl = ReturnUrl });
             }
 
-            ErrorMessage = "This code is not right. Use the code your app shows now, or one of your recovery codes.";
+            ErrorMessage = EmailCodeOpen
+                ? "This code is not right. Use the code of the mail, the code your app shows now, or one of your recovery codes."
+                : "This code is not right. Use the code your app shows now, or one of your recovery codes.";
             return Page();
         }
 
-        await SignInFlow.CompleteAsync(HttpContext, user, pending.Remember, recovery ? "with a recovery code" : "with the authenticator app",
+        await SignInFlow.CompleteAsync(HttpContext, user, pending.Remember, byMail ? "with a code by e-mail" : recovery ? "with a recovery code" : "with the authenticator app",
             pending.Amr.Append(SignInFlow.Amr.Otp));
         return Redirect(SignInBranding.ContinueTo(HttpContext, !string.IsNullOrEmpty(ReturnUrl) && Url.IsLocalUrl(ReturnUrl) ? ReturnUrl : "/"));
+    }
+
+    /// <summary>"Send a code by e-mail": a code to the confirmed address (at most one a minute, five an hour), then the same page with the field for it.</summary>
+    public async Task<IActionResult> OnPostSendCodeAsync()
+    {
+        var user = await LoadAsync();
+        if (user is null || user.LockedUntil > DateTime.UtcNow)
+        {
+            return RedirectToPage("/Account/Login", new { returnUrl = ReturnUrl });
+        }
+
+        ModelState.Clear();
+        var brand = (await SignInBranding.ResolveAsync(HttpContext))?.Info;
+        var result = await _emailCodes.SendAsync(user, brand, HttpContext.RequestAborted);
+        if (result == EmailCodeResult.Sent)
+        {
+            await _activity.WriteAsync(ActivityKind.SignInCodeSent, user, ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(), ct: HttpContext.RequestAborted);
+        }
+
+        EmailCodeOpen = await _emailCodes.IsOpenAsync(user.Id, HttpContext.RequestAborted);
+        InfoMessage = result switch
+        {
+            EmailCodeResult.Sent => $"We sent a code to {MaskedEmail}. It works for {(int)AccountTokenService.SignInCodeLifetime.TotalMinutes} minutes.",
+            EmailCodeResult.TooSoon => $"A code went to {MaskedEmail} a moment ago; it still works. Ask for a new one in a minute.",
+            _ => null,
+        };
+        ErrorMessage = result switch
+        {
+            EmailCodeResult.TooMany => $"You asked for {EmailCodeService.MaxPerHour} codes in the last hour. Use the last one, or try again later.",
+            EmailCodeResult.NotOffered => "A code by e-mail is not offered for this account.",
+            _ => null,
+        };
+        return Page();
     }
 
     private async Task<User?> LoadAsync()
@@ -111,6 +161,9 @@ public class TwoFactorModel : PageModel
         HasAuthenticator = user.TotpEnabled;
         HasPasskey = await _passkeys.AnyAsync(user.Id, HttpContext.RequestAborted);
         HasRecoveryCodes = TwoFactorService.RecoveryCodesLeft(user) > 0;
+        EmailCodeOffered = await _emailCodes.IsOfferedAsync(user, HttpContext.RequestAborted);
+        EmailCodeOpen = EmailCodeOffered && await _emailCodes.IsOpenAsync(user.Id, HttpContext.RequestAborted);
+        MaskedEmail = EmailCodeService.Mask(user.Email);
         return user;
     }
 }

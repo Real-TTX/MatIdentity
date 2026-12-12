@@ -31,6 +31,12 @@ public sealed class SystemConfig
     /// <summary>Who has to use a second step (an authenticator app, a security key or a passkey); groups and apps can ask for it as well.</summary>
     public MfaScope MfaRequired { get; set; } = MfaScope.Off;
 
+    /// <summary>
+    /// A person with a second step may ask for a code by mail instead (to their confirmed address), when the phone or the key is not at hand. Off by default: with it the
+    /// mailbox alone opens the account (a new password by mail, then the code by mail).
+    /// </summary>
+    public bool AllowEmailCode { get; set; }
+
     /// <summary>The shortest password a person may choose (8 to 128).</summary>
     public int PasswordMinLength { get; set; } = 8;
 

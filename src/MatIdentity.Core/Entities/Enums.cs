@@ -69,5 +69,8 @@ public enum ActivityKind
     AccountLocked = 22,
 
     /// <summary>The configuration was downloaded (apps, groups, access, settings; never a secret).</summary>
-    ConfigurationExported = 23
+    ConfigurationExported = 23,
+
+    /// <summary>A code for the second step went to the confirmed e-mail address of a person (they had their phone or key not at hand).</summary>
+    SignInCodeSent = 24,
 }

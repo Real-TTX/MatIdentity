@@ -52,9 +52,20 @@ public static class DbBootstrapper
             // Every account has an e-mail address: MatIdentity__Admin__Email, or a user name that is one.
             var email = AccountRules.NormalizeEmail(admin.Email) ?? (admin.Username is { } name && AccountRules.LooksLikeEmail(name) ? name.Trim() : null);
             var username = admin.Username is { } given && AccountRules.LooksLikeEmail(given) ? null : admin.Username;
-            if (await users.CheckAccountAsync(username, email) is { Count: > 0 } errors)
+            if (email is null)
             {
-                logger.LogError("The first administrator was not seeded ({Problems}): set MatIdentity__Admin__Email. The setup page creates the administrator instead.", string.Join(" ", errors.Values));
+                // A headless install of before the e-mail rules (MatIdentity__Admin__Username=admin alone) ends up here: say exactly what is missing, and that the
+                // setup page is open until somebody uses it.
+                logger.LogError(
+                    "MatIdentity__Admin__Seed is true, but MatIdentity__Admin__Email is not set: the first administrator was not created (every account signs in with its "
+                    + "e-mail address). Set MatIdentity__Admin__Email (for example admin@example.com) and restart, or open /Setup now: until an administrator exists, "
+                    + "whoever opens /Setup first creates one.");
+            }
+            else if (await users.CheckAccountAsync(username, email) is { Count: > 0 } errors)
+            {
+                logger.LogError(
+                    "The first administrator was not created ({Problems}): correct MatIdentity__Admin__Email / MatIdentity__Admin__Username and restart, or open /Setup now: "
+                    + "until an administrator exists, whoever opens /Setup first creates one.", string.Join(" ", errors.Values));
             }
             else
             {

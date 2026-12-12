@@ -38,6 +38,19 @@ public static class MailTemplates
         If you do not know {instance}, ignore this mail.
         """);
 
+    public static OutgoingMail SignInCode(string to, string name, string instance, string code, TimeSpan lifetime) => new(to, name,
+        $"{instance}: your sign-in code {code}",
+        $"""
+        Hello {name},
+
+        someone signed in to your account at {instance} with your password and asked for a code instead of your authenticator app or security key.
+        If it was you, enter this code within {Minutes(lifetime)}:
+
+        {code}
+
+        If it was not you, somebody knows your password: change it now, and do not give this code to anybody.
+        """);
+
     public static OutgoingMail Test(string to, string name, string instance) => new(to, name,
         $"{instance}: test mail",
         $"""

@@ -12,6 +12,7 @@ public sealed class AccountTokenService
     public static readonly TimeSpan ResetLifetime = TimeSpan.FromMinutes(30);
     public static readonly TimeSpan InvitationLifetime = TimeSpan.FromDays(7);
     public static readonly TimeSpan VerificationLifetime = TimeSpan.FromHours(48);
+    public static readonly TimeSpan SignInCodeLifetime = TimeSpan.FromMinutes(10);
 
     private readonly MatIdentityDbContext _db;
     private readonly TimeProvider _time;
@@ -26,6 +27,7 @@ public sealed class AccountTokenService
     {
         AccountTokenPurpose.PasswordReset => ResetLifetime,
         AccountTokenPurpose.Invitation => InvitationLifetime,
+        AccountTokenPurpose.SignInCode => SignInCodeLifetime,
         _ => VerificationLifetime,
     };
 

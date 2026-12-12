@@ -71,6 +71,7 @@ public sealed class ActivityService
         ActivityKind.ClientSecretRenewed => "App secret renewed",
         ActivityKind.AccessDenied => "No access to the app",
         ActivityKind.PasswordResetSent => "Password link sent",
+        ActivityKind.SignInCodeSent => "Sign-in code sent by mail",
         ActivityKind.PasswordSetByLink => "Password set by link",
         ActivityKind.InvitationSent => "Invitation sent",
         ActivityKind.EmailVerified => "E-mail confirmed",

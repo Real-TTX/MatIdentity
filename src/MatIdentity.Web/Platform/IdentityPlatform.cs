@@ -62,7 +62,7 @@ public sealed class IdentityPlatform : IMatPlatformState, IMatPlatformConfigurat
             MatSection.Actions("openAdmin", "openApps", "signOutEveryone"));
         o.Page("settings", "Settings", "settings",
             MatSection.Form("General", "instanceName", "issuer"),
-            MatSection.Form("Sign-in", "sessionLifetimeDays", "accessTokenMinutes", "passwordMinLength", "allowRegistration", "allowUsernameSignIn", "mfaRequired"),
+            MatSection.Form("Sign-in", "sessionLifetimeDays", "accessTokenMinutes", "passwordMinLength", "allowRegistration", "allowUsernameSignIn", "allowEmailCode", "mfaRequired"),
             MatSection.Form("Mail", MailKeys));
 
         o.Tile(new MatStateItem("users", "People", "number") { Icon = "users" })
@@ -96,6 +96,7 @@ public sealed class IdentityPlatform : IMatPlatformState, IMatPlatformConfigurat
             })
             .Field(new MatField("allowRegistration", "People may create their own account", "bool") { Hint = "Needs mail and the public address; the account works after the address is confirmed." })
             .Field(new MatField("allowUsernameSignIn", "Allow signing in with the username", "bool") { Hint = "The e-mail address always signs in." })
+            .Field(new MatField("allowEmailCode", "Offer a code by e-mail when the second step is not at hand", "bool") { Hint = "For people with a second step and a confirmed address; then the mailbox alone opens an account." })
             .Field(new MatField("mfaRequired", "Second step required", "select")
             {
                 Options = [new("off", "Off"), new("admins", "For administrators"), new("everyone", "For everyone")],
@@ -173,6 +174,7 @@ public sealed class IdentityPlatform : IMatPlatformState, IMatPlatformConfigurat
             ["passwordMinLength"] = config.PasswordMinLength,
             ["allowRegistration"] = config.AllowRegistration,
             ["allowUsernameSignIn"] = config.AllowUsernameSignIn,
+            ["allowEmailCode"] = config.AllowEmailCode,
             ["mfaRequired"] = config.MfaRequired.ToString().ToLowerInvariant(),
             ["smtpHost"] = _mail.Relay.Target?.Host ?? config.SmtpHost,
             ["smtpPort"] = _mail.Relay.Target?.Port ?? config.SmtpPort,
@@ -248,13 +250,16 @@ public sealed class IdentityPlatform : IMatPlatformState, IMatPlatformConfigurat
                 case "allowUsernameSignIn" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     config.AllowUsernameSignIn = value.GetBoolean();
                     break;
+                case "allowEmailCode" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    config.AllowEmailCode = value.GetBoolean();
+                    break;
                 case "mfaRequired" when value.ValueKind is JsonValueKind.String && Enum.TryParse<MfaScope>(value.GetString(), ignoreCase: true, out var scope) && Enum.IsDefined(scope):
                     config.MfaRequired = scope;
                     break;
                 case "mfaRequired":
                     errors[key] = "Choose off, admins or everyone.";
                     break;
-                case "allowRegistration" or "allowUsernameSignIn":
+                case "allowRegistration" or "allowUsernameSignIn" or "allowEmailCode":
                     errors[key] = "Enter true or false.";
                     break;
                 case "instanceName" or "issuer":
