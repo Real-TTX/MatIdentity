@@ -41,7 +41,7 @@ rulebook. The accent is `#a21a50` (registered in MatDesign's `AppRegistry`; `#9d
 - **Release stack:** `docker-compose.yml`, image `ghcr.io/real-ttx/matidentity`, one service and one volume: keep it that simple.
 - **The volume and a non-root image:** the image has a placeholder file in `/data` so that Docker copies the folder's owner (`app`) into a new named volume; without it the
   volume is root's and the app cannot write. `sqlite-web` (root) starts only when MatIdentity is healthy, else it creates an empty database first.
-- **Screenshots** (the `screenshots` skill): Playwright with the installed Edge; demo apps through `PUT /api/v1/clients/<id>` with `X-Api-Key: dev-key`, demo people through
+- **Screenshots** (the `screenshots` skill): Playwright's own headless shell; demo apps through `PUT /api/v1/clients/<id>` with `X-Api-Key: dev-key`, demo people through
   the real form. Never real data in `docs/images`.
 - **Updating the toolkit:** `./scripts/update-matui.ps1` copies the files from a running MatDesign (default http://localhost:8060) into `wwwroot/matui` (a copy, rule CODE-03:
   never edit them here).
