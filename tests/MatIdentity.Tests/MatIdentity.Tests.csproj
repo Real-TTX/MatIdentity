@@ -12,6 +12,8 @@
     <!-- Newer than what Mvc.Testing brings along (10.0.11 has known vulnerabilities). -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
     <PackageReference Include="System.Security.Cryptography.Xml" Version="10.0.13" />
+    <!-- Fido2 brings 9.0.0, which has known vulnerabilities (GHSA-vmv3-wvjp-wqpj, GHSA-jhxf-6qff-p2jg); the web project gets it from the shared framework. -->
+    <PackageReference Include="System.Formats.Cbor" Version="10.0.16" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
   </ItemGroup>
