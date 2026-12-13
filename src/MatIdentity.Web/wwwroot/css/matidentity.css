@@ -7,40 +7,86 @@
 /* The logo is a picture of its own with rounded corners: the tile of the toolkit shows no colour behind it. */
 .mat-logo.mi-logo { background: none; }
 
-/* ---- Home: the figures of an administrator, two in a row on a phone ---- */
-.mi-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: var(--mat-gap); }
-.mi-stat { display: flex; align-items: center; gap: var(--mat-space-3); }
-.mi-stat__icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--mat-radius); background: var(--mat-accent-soft); color: var(--mat-accent-text); font-size: 1.25rem; }
-.mi-stat--warn .mi-stat__icon { background: var(--mat-warning-bg); color: var(--mat-warning-text); }
-.mi-stat--error .mi-stat__icon { background: var(--mat-danger-bg); color: var(--mat-danger-text); }
-@media (max-width: 600px) { .mi-stat__icon { display: none; } }
+/* ---- Home (Pages/Index): the figures of an administrator are the toolkit's strip (mat-stats); under it the apps beside the security, then the last activity ---- */
+/* The labels of the figures may take two lines (Failed sign-ins in 24 h) instead of being cut. */
+.mi-overview > .mat-stat > .mat-stat__label { white-space: normal; text-overflow: clip; text-wrap: balance; }
+.mi-dash { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: var(--mat-gap); align-items: start; }
+.mi-dash__side { display: grid; gap: var(--mat-gap); min-width: 0; }
+@media (max-width: 1000px) { .mi-dash { grid-template-columns: minmax(0, 1fr); } .mi-dash__side { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); } }
+.mi-dash .mat-card, .mi-recent { margin: 0; }
+.mi-dash .mat-card__title, .mi-recent .mat-card__title { margin: 0; }
+/* A link at the end of the head of a card (All activity). */
+.mi-head-end { margin-left: auto; }
 
-/* ---- Home: the apps a person can open, as tiles ---- */
-.mi-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--mat-space-3); }
+/* The apps a person can open: a tile with the letters of the app, its name and its host; the whole tile is the link. */
+.mi-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: var(--mat-space-3); }
 .mi-tile {
-  display: flex; flex-direction: column; align-items: center; gap: var(--mat-space-2);
+  position: relative;
+  display: flex; align-items: center; gap: var(--mat-space-3);
   min-width: 0;
-  padding: var(--mat-space-4) var(--mat-space-2) var(--mat-space-3);
-  background: var(--mat-surface);
+  padding: var(--mat-space-3);
+  background: var(--mat-surface-2);
   border: 1px solid var(--mat-border);
   border-radius: var(--mat-radius-lg);
   color: var(--mat-text);
-  text-align: center;
   text-decoration: none;
   transition: border-color var(--mat-dur) var(--mat-ease), background var(--mat-dur) var(--mat-ease);
 }
-.mi-tile:hover { background: var(--mat-surface-2); border-color: var(--mat-text-faint); text-decoration: none; }
+.mi-tile:hover { background: var(--mat-surface-3); border-color: var(--mat-border-strong); text-decoration: none; }
+.mi-tile:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); }
 .mi-tile__icon {
+  flex: none;
   display: grid; place-items: center;
-  width: 56px; height: 56px;
-  border-radius: 22%;
+  width: 44px; height: 44px;
+  border-radius: 24%;
   background: var(--mat-accent);
   color: var(--mat-on-accent);
-  font-size: var(--mat-fs-lg);
+  font-size: var(--mat-fs-md);
   font-weight: 700;
+  letter-spacing: .02em;
   text-transform: uppercase;
 }
-.mi-tile__label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--mat-fs-sm); font-weight: 600; }
+.mi-tile__text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.mi-tile__label, .mi-tile__host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mi-tile__label { font-weight: 650; }
+.mi-tile__host { color: var(--mat-text-muted); font-size: var(--mat-fs-xs); }
+.mi-tile__go { flex: none; color: var(--mat-text-faint); opacity: 0; transition: opacity var(--mat-dur) var(--mat-ease); }
+.mi-tile:hover .mi-tile__go, .mi-tile:focus-visible .mi-tile__go { opacity: 1; }
+@media (hover: none) { .mi-tile__go { display: none; } }
+/* Two apps in a row on a phone, the name under the letters. */
+@media (max-width: 600px) {
+  .mi-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mat-space-2); }
+  .mi-tile { flex-direction: column; text-align: center; padding: var(--mat-space-3) var(--mat-space-2); gap: var(--mat-space-2); }
+  .mi-tile__text { width: 100%; }
+}
+
+/* The state of the person's second step: a line with an icon in the colour of the state (not a bar at one side, COLOR-08). */
+.mi-status { display: flex; align-items: flex-start; gap: var(--mat-space-3); padding: var(--mat-space-3); border-radius: var(--mat-radius); background: var(--mat-surface-2); }
+.mi-status > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mi-status > div > span { color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
+.mi-status__icon { flex: none; font-size: 1.25rem; margin-top: 1px; }
+.mi-status--ok { background: var(--mat-success-bg); }
+.mi-status--ok .mi-status__icon { color: var(--mat-success-text); }
+.mi-status--warn { background: var(--mat-warning-bg); }
+.mi-status--warn .mi-status__icon { color: var(--mat-warning-text); }
+.mi-status--error { background: var(--mat-danger-bg); }
+.mi-status--error .mi-status__icon { color: var(--mat-danger-text); }
+/* Short facts, a name and its value on one line. */
+.mi-facts { list-style: none; margin: 0; padding: 0; display: grid; }
+.mi-facts li { display: flex; align-items: center; justify-content: space-between; gap: var(--mat-space-3); min-height: 40px; border-bottom: 1px solid var(--mat-border); }
+.mi-facts li:last-child { border-bottom: 0; }
+.mi-facts li > span:first-child { color: var(--mat-text-muted); }
+.mi-facts__value { font-weight: 650; font-variant-numeric: tabular-nums; }
+/* How many people have a second step. */
+.mi-share { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--mat-space-2); }
+.mi-share__value { font-size: var(--mat-fs-2xl); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.mi-share__value small { font-size: var(--mat-fs-md); font-weight: 600; color: var(--mat-text-muted); }
+
+/* ---- A tab bar of four on a phone: the words alone, so every tab fits (Account: General, Password, Security, Devices) ---- */
+@media (max-width: 480px) {
+  .mat-tabs .mat-tab > .mat-icon { display: none; }
+  .mat-tabs .mat-tab { padding-inline: var(--mat-space-2); }
+}
 
 /* ---- The variables of an app: mono, wraps, can be copied ---- */
 .mi-env { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--mat-fs-sm); }
@@ -104,3 +150,18 @@
   padding: var(--mat-space-4) var(--mat-content-pad) 0;
 }
 .mi-brand-bar__name { display: inline-flex; align-items: center; gap: var(--mat-space-3); min-width: 0; font-weight: 650; }
+
+/* ---- Connections: every part of <mat-connections /> (MatPlatform's markup: Uses, Offers) stands in a card like the other pages ---- */
+.mi-lead { max-width: 80ch; margin: 0; }
+.mi-connections [data-connections] > .mat-section {
+  padding: var(--mat-space-5) var(--mat-card-pad, var(--mat-space-6));
+  background: var(--mat-surface);
+  border: 1px solid var(--mat-border);
+  border-radius: var(--mat-card-radius, var(--mat-radius-lg));
+  box-shadow: var(--mat-shadow-1);
+  min-width: 0;
+}
+:where(:root[data-look="airy"]:not([data-scheme="contrast"])) .mi-connections [data-connections] > .mat-section { border-color: transparent; }
+.mi-connections [data-connections] > .mat-section h2 { margin: 0; font-size: var(--mat-fs-lg); }
+.mi-connections [data-connections] > .mat-section :is(h3, h4) { margin: var(--mat-space-2) 0 0; font-size: var(--mat-fs-md); }
+@media (max-width: 600px) { .mi-connections [data-connections] > .mat-section { padding: var(--mat-space-4); } }

@@ -29,12 +29,12 @@
             {
                 <fieldset class="mat-field mat-fieldset">
                     <legend class="mat-label">Permissions</legend>
-                    <div class="mat-options">
+                    <div class="mat-checks">
                         @foreach (var p in Model.AppPermissions)
                         {
                             <label class="mat-check">
                                 <input type="checkbox" name="Permissions" value="@p.Key" checked="@(Model.Permissions.Contains(p.Key) || fromRole.Contains(p.Key))" disabled="@fromRole.Contains(p.Key)" />
-                                <span class="mat-check__text">@p.Label@if (fromRole.Contains(p.Key)) { <span class="mat-muted"> (comes with the role)</span> }</span>
+                                <span class="mat-check__text"><span>@p.Label</span>@if (fromRole.Contains(p.Key)) { <small class="mat-muted">Comes with the role</small> }</span>
                             </label>
                         }
                     </div>

@@ -85,19 +85,19 @@ else
                                     {
                                         <label class="mat-check">
                                             <input type="checkbox" name="Input.CallTargets" value="@other.ClientId" checked="@Model.Input.CallTargets.Contains(other.ClientId)" />
-                                            <span class="mat-check__text">@other.DisplayName <span class="mat-muted mat-mono">app:@other.ClientId</span></span>
+                                            <span class="mat-check__text"><span>@other.DisplayName</span><small class="mat-muted mat-mono">app:@other.ClientId</small></span>
                                         </label>
                                     }
                                 </div>
                             }
                             <label class="mat-check">
                                 <input type="checkbox" name="Input.CallTargets" value="@MatIdentity.Core.Clients.ClientRules.SelfId" checked="@Model.Input.CallTargets.Contains(MatIdentity.Core.Clients.ClientRules.SelfId)" />
-                                <span class="mat-check__text">The API of @Ui.App.Name: add and change apps, read the figures <span class="mat-muted mat-mono">app:@MatIdentity.Core.Clients.ClientRules.SelfId</span></span>
+                                <span class="mat-check__text"><span>The API of @Ui.App.Name: add and change apps, read the figures</span><small class="mat-muted mat-mono">app:@MatIdentity.Core.Clients.ClientRules.SelfId</small></span>
                             </label>
                         </div>
                         <label class="mat-check">
                             <input asp-for="Input.AllowDevice" type="checkbox" />
-                            <span class="mat-check__text">People sign in on a device with a code (a TV, a desktop or command-line app: <span class="mat-mono">/connect/verify</span>)</span>
+                            <span class="mat-check__text"><span>People sign in on a device with a code (a TV, a desktop or command-line app)</span><small class="mat-muted mat-mono">/connect/verify</small></span>
                         </label>
                         @if (!Model.IsEdit)
                         {

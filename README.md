@@ -11,7 +11,7 @@ lets them in. Apps that talk to each other get their tokens here too. Self-hoste
 
 </div>
 
-![The start page: figures, the apps of the person, what happened recently](docs/images/home.png)
+![The start page: figures, the apps of the person, the state of the second step, what happened recently](docs/images/home.png)
 
 ---
 
@@ -144,7 +144,7 @@ and groups may – each with a role of the app. The roles come from the app's ow
 (off by default) puts the names of all the person's groups into the tokens as the claim `groups` (with the scope `roles`, also when the app manages the roles), for an
 app that maps them to its own groups; through the API it is `sendsGroups`.
 
-![The access of MatSplit: rules, people and groups with their roles](docs/images/app-access.png)
+![The access of MatDo: rules, people and groups with their roles](docs/images/app-access.png)
 
 ### Groups
 

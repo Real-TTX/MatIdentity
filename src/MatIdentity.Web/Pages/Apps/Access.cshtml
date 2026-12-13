@@ -21,9 +21,9 @@
         <div class="mat-card__body mat-stack">
             <fieldset class="mat-field mat-fieldset">
                 <legend class="mat-label">Who decides the roles</legend>
-                <div class="mat-options">
-                    <label class="mat-option"><input type="radio" id="mode-mi" name="RoleMode" value="MatIdentity" checked="@(Model.RoleMode == RoleMode.MatIdentity)" /><span>Admin: MatIdentity gives the roles, the app follows</span></label>
-                    <label class="mat-option"><input type="radio" id="mode-app" name="RoleMode" value="App" checked="@(Model.RoleMode == RoleMode.App)" /><span>Managed by the app: MatIdentity only lets people in</span></label>
+                <div class="mat-choices">
+                    <label class="mat-choice"><input type="radio" id="mode-mi" name="RoleMode" value="MatIdentity" checked="@(Model.RoleMode == RoleMode.MatIdentity)" /><span class="mat-choice__text"><strong>Admin</strong><small>MatIdentity gives the roles, the app follows</small></span></label>
+                    <label class="mat-choice"><input type="radio" id="mode-app" name="RoleMode" value="App" checked="@(Model.RoleMode == RoleMode.App)" /><span class="mat-choice__text"><strong>Managed by the app</strong><small>MatIdentity only lets people in</small></span></label>
                 </div>
                 <span class="mat-hint">With "Managed by the app" the token carries no role; the app gives rights itself.</span>
             </fieldset>
@@ -34,7 +34,7 @@
             <div class="mat-stack">
                 <label class="mat-check">
                     <input type="checkbox" name="SendsGroups" value="true" checked="@Model.SendsGroups" />
-                    <span class="mat-check__text">Send the person's groups to the app (claim <span class="mat-mono">groups</span>)</span>
+                    <span class="mat-check__text"><span>Send the person's groups to the app (claim <code class="mat-mono">groups</code>)</span></span>
                 </label>
                 <span class="mat-hint">The names of all the person's groups, with the scope roles, also when the app manages the roles; the app can map them to its own groups.</span>
             </div>

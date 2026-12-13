@@ -12,6 +12,13 @@
     form.addEventListener('change', function (e) { if (e.target.matches('select')) { form.requestSubmit ? form.requestSubmit() : form.submit(); } });
   });
 
+  // ------------------------------------------------------------------ a meter of the toolkit with its share in percent: <div class="mat-meter__fill" data-meter="40"> (no inline style)
+
+  $$('[data-meter]').forEach(function (fill) {
+    var value = Math.max(0, Math.min(100, Number(fill.getAttribute('data-meter')) || 0));
+    fill.style.setProperty('--mat-meter', value + '%');
+  });
+
   // ------------------------------------------------------------------ passkeys (WebAuthn): the server is PasskeyEndpoints.cs
 
   // WebAuthn works with bytes, the server with Base64url text.

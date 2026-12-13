@@ -4,81 +4,168 @@
     ViewData["Title"] = "Home";
     ViewData["PageSub"] = "One sign-in for all your apps.";
     var isAdmin = User.IsAdmin();
+    var keys = Model.SecurityKeyCount + Model.PasskeyCount;
 }
 
 @if (isAdmin && Model.Tiles.Count > 0)
 {
-    <section class="mi-stats" aria-label="At a glance">
+    <section class="mat-stats mi-overview" aria-label="At a glance">
         @foreach (var (item, value) in Model.Tiles)
         {
-            <div class="mat-card mat-stat mi-stat @(value.Level is "warn" ? "mi-stat--warn" : value.Level is "error" ? "mi-stat--error" : "")">
-                <span class="mi-stat__icon">@Ui.Icon(item.Icon ?? "info")</span>
-                <div>
-                    <div class="mat-stat__value">@value.Value</div>
-                    <div class="mat-stat__label">@item.Label</div>
+            var tone = value.Level is "error" ? "mat-stat--danger" : value.Level is "warn" ? "mat-stat--warning" : "";
+            var href = IndexModel.TileHref(item.Key);
+            if (href is null)
+            {
+                <div class="mat-stat @tone">
+                    @Ui.Icon(item.Icon ?? "info", "mat-stat__icon")
+                    <span class="mat-stat__label">@item.Label</span>
+                    <span class="mat-stat__value">@value.Value</span>
                 </div>
-            </div>
+            }
+            else
+            {
+                <a class="mat-stat @tone" href="@href">
+                    @Ui.Icon(item.Icon ?? "info", "mat-stat__icon")
+                    <span class="mat-stat__label">@item.Label</span>
+                    <span class="mat-stat__value">@value.Value</span>
+                </a>
+            }
         }
     </section>
 }
 
-<section class="mat-section" aria-labelledby="apps-title">
-    <div class="mat-section__head"><h2 id="apps-title">Your apps</h2></div>
-    @if (Model.Apps.Count == 0)
-    {
-        <div class="mat-empty mat-empty--framed">
-            <span class="mat-empty__icon"><icon name="apps" /></span>
-            <div class="mat-empty__title">No apps yet</div>
-            @if (isAdmin)
+<div class="mi-dash">
+    <section class="mat-card mi-dash__main" aria-labelledby="apps-title">
+        <div class="mat-card__head">
+            <icon name="apps" />
+            <h2 class="mat-card__title" id="apps-title">Your apps</h2>
+            @if (Model.Apps.Count > 0)
             {
-                <p>Add the first app that signs in through @Ui.App.Name. Mattiverse does it on its own when it installs an app.</p>
-                <a class="mat-btn mat-btn--primary" href="/Apps/Edit"><icon name="plus" /><span>Add an app</span></a>
+                <span class="mat-badge mat-badge--soft">@Model.Apps.Count</span>
+            }
+        </div>
+        <div class="mat-card__body">
+            @if (Model.Apps.Count == 0)
+            {
+                <div class="mat-empty">
+                    <span class="mat-empty__icon"><icon name="apps" /></span>
+                    <div class="mat-empty__title">No apps yet</div>
+                    @if (isAdmin)
+                    {
+                        <p>Add the first app that signs in through @Ui.App.Name. Mattiverse does it on its own when it installs an app.</p>
+                        <a class="mat-btn mat-btn--primary" href="/Apps/Edit"><icon name="plus" /><span>Add an app</span></a>
+                    }
+                    else
+                    {
+                        <p>No app has been given to you yet. Ask an administrator to give you one, or to one of your groups.</p>
+                    }
+                </div>
             }
             else
             {
-                <p>No app has been given to you yet. Ask an administrator to give you one, or to one of your groups.</p>
+                <div class="mi-tiles">
+                    @foreach (var a in Model.Apps)
+                    {
+                        <a class="mi-tile" href="@a.HomeUrl" rel="noopener">
+                            <span class="mi-tile__icon mi-hue-@Ui.Hue(a.ClientId)" aria-hidden="true">@Ui.AppLetters(a.DisplayName)</span>
+                            <span class="mi-tile__text">
+                                <span class="mi-tile__label">@a.DisplayName</span>
+                                <span class="mi-tile__host">@IndexModel.Host(a.HomeUrl)</span>
+                            </span>
+                            @Ui.Icon("external", "mi-tile__go")
+                        </a>
+                    }
+                </div>
             }
         </div>
-    }
-    else
-    {
-        <div class="mi-tiles">
-            @foreach (var a in Model.Apps)
-            {
-                <a class="mi-tile" href="@a.HomeUrl" rel="noopener">
-                    <span class="mi-tile__icon mi-hue-@Ui.Hue(a.ClientId)" aria-hidden="true">@Ui.AppLetters(a.DisplayName)</span>
-                    <span class="mi-tile__label">@a.DisplayName</span>
-                </a>
-            }
-        </div>
-    }
-</section>
+    </section>
+
+    <div class="mi-dash__side">
+        <section class="mat-card" aria-labelledby="security-title">
+            <div class="mat-card__head">
+                <icon name="shield" />
+                <h2 class="mat-card__title" id="security-title">Your security</h2>
+            </div>
+            <div class="mat-card__body mat-stack">
+                @if (Model.HasSecondStep)
+                {
+                    <div class="mi-status mi-status--ok">
+                        @Ui.Icon("check-circle", "mi-status__icon")
+                        <div><strong>Second step on</strong><span>A stolen password alone does not sign anybody in as you.</span></div>
+                    </div>
+                }
+                else
+                {
+                    <div class="mi-status @(Model.MfaRequired ? "mi-status--error" : "mi-status--warn")">
+                        @Ui.Icon("alert", "mi-status__icon")
+                        <div><strong>@(Model.MfaRequired ? "Second step required" : "Only a password")</strong><span>Set up an authenticator app, a security key or a passkey.</span></div>
+                    </div>
+                }
+                <ul class="mi-facts">
+                    <li><span>Authenticator app</span>@if (Model.TotpEnabled) { <span class="mat-pill mat-pill--ok">On</span> } else { <span class="mat-pill mat-pill--plain">Off</span> }</li>
+                    <li><span>Security keys</span><span class="mi-facts__value">@Model.SecurityKeyCount</span></li>
+                    <li><span>Passkeys</span><span class="mi-facts__value">@Model.PasskeyCount</span></li>
+                </ul>
+                <div>
+                    <a class="mat-btn @(Model.HasSecondStep ? "mat-btn--secondary" : "mat-btn--primary")" href="/Account/Security">
+                        <icon name="@(Model.HasSecondStep ? "settings" : "plus")" /><span>@(Model.HasSecondStep ? "Manage security" : keys == 0 && !Model.TotpEnabled ? "Set up a second step" : "Manage security")</span>
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        @if (isAdmin && Model.ActivePeople > 0)
+        {
+            <section class="mat-card" aria-labelledby="people-title">
+                <div class="mat-card__head">
+                    <icon name="users" />
+                    <h2 class="mat-card__title" id="people-title">Second step of everybody</h2>
+                </div>
+                <div class="mat-card__body mat-stack">
+                    <div class="mi-share">
+                        <span class="mi-share__value">@Model.PeopleWithSecondStep <small>of @Model.ActivePeople</small></span>
+                        <span class="mat-muted">active people have one</span>
+                    </div>
+                    <div class="mat-meter" role="progressbar" aria-label="People with a second step" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Model.SecondStepPercent">
+                        <div class="mat-meter__fill" data-meter="@Model.SecondStepPercent" data-tone="@(Model.SecondStepPercent >= 80 ? "ok" : Model.SecondStepPercent >= 40 ? "warn" : "error")"></div>
+                    </div>
+                    <div>
+                        <a class="mat-btn mat-btn--secondary" href="/Users"><icon name="users" /><span>People</span></a>
+                    </div>
+                </div>
+            </section>
+        }
+    </div>
+</div>
 
 @if (isAdmin && Model.Recent.Count > 0)
 {
-    <section class="mat-section" aria-labelledby="recent-title">
-        <div class="mat-section__head"><h2 id="recent-title">Recently</h2></div>
-        <div class="mat-table-wrap">
-            <table class="mat-table">
-                <caption class="mat-sr-only">Recent activity</caption>
-                <thead>
-                    <tr><th scope="col">What</th><th scope="col">Who</th><th scope="col" class="mat-hide-sm">App</th><th scope="col">When</th></tr>
-                </thead>
-                <tbody>
-                    @foreach (var e in Model.Recent)
-                    {
-                        <tr>
-                            <td data-label="What"><partial name="_ActivityPill" model="e.Kind" /></td>
-                            <td data-label="Who">@(e.Username ?? "–")</td>
-                            <td data-label="App" class="mat-hide-sm mat-mono">@(e.ClientId ?? "–")</td>
-                            <td data-label="When" class="mat-nowrap">@Format.Ago(e.CreateDate)</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+    <section class="mat-card mat-card--flush mi-recent" aria-labelledby="recent-title">
+        <div class="mat-card__head">
+            <icon name="activity" />
+            <h2 class="mat-card__title" id="recent-title">Recently</h2>
+            <a class="mat-btn mat-btn--ghost mat-btn--sm mi-head-end" href="/Activity"><span>All activity</span><icon name="chevron-right" /></a>
         </div>
-        <div class="mat-actions">
-            <a class="mat-btn mat-btn--secondary" href="/Activity"><icon name="activity" /><span>All activity</span></a>
+        <div class="mat-card__body">
+            <div class="mat-table-wrap">
+                <table class="mat-table">
+                    <caption class="mat-sr-only">Recent activity</caption>
+                    <thead>
+                        <tr><th scope="col">What</th><th scope="col">Who</th><th scope="col" class="mat-hide-sm">App</th><th scope="col">When</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var e in Model.Recent)
+                        {
+                            <tr>
+                                <td data-label="What"><partial name="_ActivityPill" model="e.Kind" /></td>
+                                <td data-label="Who">@(e.Username ?? "–")</td>
+                                <td data-label="App" class="mat-hide-sm mat-mono">@(e.ClientId ?? "–")</td>
+                                <td data-label="When" class="mat-nowrap">@Format.Ago(e.CreateDate)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         </div>
     </section>
 }
