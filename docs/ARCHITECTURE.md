@@ -157,6 +157,9 @@ was right; five wrong codes and the person starts again. `SignInFlow.CompleteAsy
   and signs in without a user name and without a password; after a password it is the second step. The relying party is the host the browser sees, so a
   passkey belongs to the public address of MatIdentity: changing that address loses the passkeys. The options of a ceremony stay on the server (two minutes,
   used once). The browser side is `wwwroot/js/matidentity.js`.
+  Browsers bind passkeys and security keys to a **name** (a domain, `localhost`), never to an IP address (a MatOS without a domain opens MatIdentity at `127.0.0.1`).
+  There (`PasskeyAddress`, and the same check in the script) no page offers one, the page Security says why in a sentence and keeps the authenticator app, keys made at a
+  name can still be removed, the second step asks for a recovery code instead of the key, and `/api/passkeys/*` answers 400 with that sentence.
 - **Security keys** (`Passkey.IsSecurityKey`): the second step only. Not resident (no place on the key), user verification *preferred*, so a FIDO U2F key or one without a
   PIN works; as the second step the assertion asks for user verification *preferred* too. A security key never signs in alone, also when the key keeps it like a passkey.
 - **Recovery codes** for any second step: they come with the first one of any kind (the authenticator app, a key) and can be made new while one is left; without any

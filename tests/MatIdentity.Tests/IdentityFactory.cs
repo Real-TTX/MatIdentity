@@ -56,8 +56,9 @@ public sealed class IdentityFactory : WebApplicationFactory<Program>
                 services.AddHttpClient(nameof(MatIdentity.Web.Platform.AppRolesReader)).ConfigurePrimaryHttpMessageHandler(() => new AppDefinitionHandler(AppDefinitions));
             });
 
-    /// <summary>A client that keeps cookies and does not follow redirects (the tests look at each step).</summary>
-    public HttpClient Browser() => CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
+    /// <summary>A client that keeps cookies and does not follow redirects (the tests look at each step), at <c>http://localhost</c> or another address of the site.</summary>
+    public HttpClient Browser(string address = "http://localhost")
+        => CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true, BaseAddress = new Uri(address) });
 
     public HttpClient Api()
     {

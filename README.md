@@ -37,7 +37,7 @@ registers every app it installs here and gives it its sign-in.
 
 **Second step (optional for everyone)**
 - **Authenticator app** (TOTP, RFC 6238) with a QR code and 10 **recovery codes**, shown once
-- **Passkeys** (WebAuthn: Windows Hello, Touch ID, phone, security key): sign in **without a password**, or use one as the second step after it
+- **Passkeys** (WebAuthn: Windows Hello, Touch ID, phone, security key): sign in **without a password**, or use one as the second step after it; they need an address with a name, not an IP address
 - Whoever has an authenticator app or a passkey is asked for it after the password; five wrong codes and it starts again
 - An administrator sees who uses what and resets it when a phone is lost
 

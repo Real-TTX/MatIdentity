@@ -59,7 +59,12 @@
     // The browser's words for "the person cancelled" are long and technical.
     return err && err.name === 'NotAllowedError' ? 'The passkey was not used (cancelled or timed out).' : (err && err.message) || 'Something went wrong.';
   }
-  var supported = !!(window.PublicKeyCredential && navigator.credentials);
+  // Browsers bind passkeys to a name (a domain, localhost), never to an IP address (PasskeyAddress.cs). location.hostname has an IPv4 address as four
+  // numbers and an IPv6 address in brackets.
+  var ipAddress = /^(\d+(\.\d+){3}|\[.*\])$/.test(location.hostname);
+  var supported = !ipAddress && !!(window.PublicKeyCredential && navigator.credentials);
+  var unsupported = ipAddress ? 'Passkeys and security keys need an address with a name (a domain or a free address), not an IP address.'
+    : 'This browser cannot use passkeys or security keys.';
 
   // Adding a passkey or a security key to the account: <div data-passkey-register="passkey|security-key"> with an input [data-passkey-name] and a
   // [data-passkey-add] button. The first second step of a person brings the recovery codes: shown once in [data-passkey-codes].
@@ -67,7 +72,7 @@
     var button = root.querySelector('[data-passkey-add]');
     var kind = root.getAttribute('data-passkey-register') || 'passkey';
     if (!button) { return; }
-    if (!supported) { button.disabled = true; showError(root, 'This browser cannot use passkeys or security keys.'); return; }
+    if (!supported) { button.disabled = true; button.hidden = ipAddress; showError(root, unsupported); return; }
     button.addEventListener('click', function () {
       button.disabled = true;
       post('/api/passkeys/register/options', { kind: kind }).then(function (d) {

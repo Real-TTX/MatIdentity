@@ -21,7 +21,7 @@
 
 @if (Model.Required && !Model.HasSecondStep)
 {
-    <div class="mat-alert mat-alert--warning" role="status"><icon name="shield" /><div class="mat-alert__body"><strong>A second step is required.</strong> Before you go on, set up an authenticator app, a security key or a passkey: then a stolen password is not enough to sign in as you.</div></div>
+    <div class="mat-alert mat-alert--warning" role="status"><icon name="shield" /><div class="mat-alert__body"><strong>A second step is required.</strong> Before you go on, set up an authenticator app@(Model.PasskeysWork ? ", a security key or a passkey" : null): then a stolen password is not enough to sign in as you.</div></div>
 }
 else if (Model.HasSecondStep && Model.LocalReturnUrl is { } next && Model.NewRecoveryCodes is null)
 {
@@ -104,39 +104,53 @@ else
         </div>
     </div>
 
-    <div class="mat-card">
-        <div class="mat-card__head"><icon name="lock" /><span class="mat-card__title">Security keys</span></div>
-        <div class="mat-card__body mat-stack">
-            <p class="mat-muted">A key you plug in or hold to your phone (a YubiKey, any FIDO2 or U2F key) as the second step after your password. It needs no PIN and takes no place on the key.</p>
-            <partial name="_KeyList" model="@(new MatIdentity.Web.Pages.Account.KeyListModel(Model.SecurityKeys.ToList(), "Your security keys", Model.BrandId))" />
-            <div class="mat-form" data-passkey-register="security-key">
-                <mat-field label="Name of the new key" for-id="key-name" hint="So you know which key it is.">
-                    <input id="key-name" class="mat-input" maxlength="100" placeholder="YubiKey" data-passkey-name />
-                </mat-field>
-                <div class="mat-alert mat-alert--danger" role="alert" data-passkey-error hidden><icon name="x-circle" /><div class="mat-alert__body"></div></div>
-                <div class="mat-btn-row mat-btn-row--plain">
-                    <button type="button" class="mat-btn @(Model.HasSecondStep ? "mat-btn--secondary" : "mat-btn--primary")" data-passkey-add><icon name="plus" /><span>Add a security key</span></button>
+    @if (Model.PasskeysWork)
+    {
+        <div class="mat-card">
+            <div class="mat-card__head"><icon name="lock" /><span class="mat-card__title">Security keys</span></div>
+            <div class="mat-card__body mat-stack">
+                <p class="mat-muted">A key you plug in or hold to your phone (a YubiKey, any FIDO2 or U2F key) as the second step after your password. It needs no PIN and takes no place on the key.</p>
+                <partial name="_KeyList" model="@(new MatIdentity.Web.Pages.Account.KeyListModel(Model.SecurityKeys.ToList(), "Your security keys", Model.BrandId))" />
+                <div class="mat-form" data-passkey-register="security-key">
+                    <mat-field label="Name of the new key" for-id="key-name" hint="So you know which key it is.">
+                        <input id="key-name" class="mat-input" maxlength="100" placeholder="YubiKey" data-passkey-name />
+                    </mat-field>
+                    <div class="mat-alert mat-alert--danger" role="alert" data-passkey-error hidden><icon name="x-circle" /><div class="mat-alert__body"></div></div>
+                    <div class="mat-btn-row mat-btn-row--plain">
+                        <button type="button" class="mat-btn @(Model.HasSecondStep ? "mat-btn--secondary" : "mat-btn--primary")" data-passkey-add><icon name="plus" /><span>Add a security key</span></button>
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
 
-    <div class="mat-card">
-        <div class="mat-card__head"><icon name="key" /><span class="mat-card__title">Passkeys</span></div>
-        <div class="mat-card__body mat-stack">
-            <p class="mat-muted">Sign in with your fingerprint, your face or your device PIN instead of a password. A passkey also counts as the second step after your password.</p>
-            <partial name="_KeyList" model="@(new MatIdentity.Web.Pages.Account.KeyListModel(Model.OnlyPasskeys.ToList(), "Your passkeys", Model.BrandId))" />
-            <div class="mat-form" data-passkey-register="passkey">
-                <mat-field label="Name of the new passkey" for-id="passkey-name" hint="So you know which device it is.">
-                    <input id="passkey-name" class="mat-input" maxlength="100" placeholder="Laptop" data-passkey-name />
-                </mat-field>
-                <div class="mat-alert mat-alert--danger" role="alert" data-passkey-error hidden><icon name="x-circle" /><div class="mat-alert__body"></div></div>
-                <div class="mat-btn-row mat-btn-row--plain">
-                    <button type="button" class="mat-btn mat-btn--secondary" data-passkey-add><icon name="plus" /><span>Add a passkey</span></button>
+        <div class="mat-card">
+            <div class="mat-card__head"><icon name="key" /><span class="mat-card__title">Passkeys</span></div>
+            <div class="mat-card__body mat-stack">
+                <p class="mat-muted">Sign in with your fingerprint, your face or your device PIN instead of a password. A passkey also counts as the second step after your password.</p>
+                <partial name="_KeyList" model="@(new MatIdentity.Web.Pages.Account.KeyListModel(Model.OnlyPasskeys.ToList(), "Your passkeys", Model.BrandId))" />
+                <div class="mat-form" data-passkey-register="passkey">
+                    <mat-field label="Name of the new passkey" for-id="passkey-name" hint="So you know which device it is.">
+                        <input id="passkey-name" class="mat-input" maxlength="100" placeholder="Laptop" data-passkey-name />
+                    </mat-field>
+                    <div class="mat-alert mat-alert--danger" role="alert" data-passkey-error hidden><icon name="x-circle" /><div class="mat-alert__body"></div></div>
+                    <div class="mat-btn-row mat-btn-row--plain">
+                        <button type="button" class="mat-btn mat-btn--secondary" data-passkey-add><icon name="plus" /><span>Add a passkey</span></button>
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
+    }
+    else
+    {
+        @* An IP address: no new ones; those of the person (made at an address with a name) can still be removed. *@
+        <div class="mat-card">
+            <div class="mat-card__head"><icon name="key" /><span class="mat-card__title">Security keys and passkeys</span></div>
+            <div class="mat-card__body mat-stack">
+                <p class="mat-muted">@PasskeyAddress.NeedsName</p>
+                <partial name="_KeyList" model="@(new MatIdentity.Web.Pages.Account.KeyListModel(Model.Passkeys, "Your security keys and passkeys", Model.BrandId))" />
+            </div>
+        </div>
+    }
 
     @if (Model.HasSecondStep)
     {

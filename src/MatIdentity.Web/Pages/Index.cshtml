@@ -98,7 +98,7 @@
                 {
                     <div class="mi-status @(Model.MfaRequired ? "mi-status--error" : "mi-status--warn")">
                         @Ui.Icon("alert", "mi-status__icon")
-                        <div><strong>@(Model.MfaRequired ? "Second step required" : "Only a password")</strong><span>Set up an authenticator app, a security key or a passkey.</span></div>
+                        <div><strong>@(Model.MfaRequired ? "Second step required" : "Only a password")</strong><span>Set up an authenticator app@(PasskeyAddress.HasName(Request) ? ", a security key or a passkey" : null).</span></div>
                     </div>
                 }
                 <ul class="mi-facts">

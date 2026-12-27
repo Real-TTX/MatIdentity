@@ -5,6 +5,7 @@
     ViewData["Title"] = "Second step";
     var lead = Model.HasAuthenticator
         ? "Enter the code of your authenticator app" + (Model.HasPasskey ? ", or use your security key or passkey." : ".")
+        : Model.PasskeyNeedsName ? "Your security key or passkey does not work at an IP address." + (Model.HasRecoveryCodes ? " Enter one of your recovery codes." : string.Empty)
         : Model.HasRecoveryCodes ? "Use your security key or passkey, or one of your recovery codes." : "Use your security key or passkey.";
     var codeLabel = Model.HasAuthenticator ? "Code" : Model.EmailCodeOpen && !Model.HasRecoveryCodes ? "Code from the e-mail" : Model.EmailCodeOpen ? "Code" : "Recovery code";
     var codeHint = Model.HasAuthenticator
@@ -61,7 +62,7 @@
     }
     else if (!Model.AcceptsCode)
     {
-        <p class="mat-hint">No key at hand? An administrator can reset your second step.</p>
+        <p class="mat-hint">@(Model.PasskeyNeedsName ? null : "No key at hand? ")An administrator can reset your second step.</p>
     }
 
     <a class="mat-btn mat-btn--ghost mat-btn--block" href="@Model.CancelUrl">Cancel</a>
