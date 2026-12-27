@@ -50,6 +50,9 @@ public class SecurityModel : PageModel
     /// <summary>The person has a second step (an authenticator app, a security key or a passkey).</summary>
     public bool HasSecondStep => Me.TotpEnabled || Passkeys.Count > 0;
 
+    /// <summary>The page was opened at an address where browsers make passkeys and security keys (<see cref="PasskeyAddress"/>); else only the authenticator app is offered.</summary>
+    public bool PasskeysWork => PasskeyAddress.HasName(Request);
+
     /// <summary>A second step is required of the person (the setting or a group).</summary>
     public bool MfaRequired { get; private set; }
 
@@ -160,7 +163,9 @@ public class SecurityModel : PageModel
 
         if (MfaRequired && Passkeys.Count == 0)
         {
-            ErrorMessage = "A second step is required for you: add a security key or a passkey before you turn the app off.";
+            ErrorMessage = PasskeysWork
+                ? "A second step is required for you: add a security key or a passkey before you turn the app off."
+                : "A second step is required for you: the authenticator app stays on.";
             return Page();
         }
 

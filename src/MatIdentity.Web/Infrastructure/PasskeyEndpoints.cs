@@ -32,6 +32,10 @@ public static class PasskeyEndpoints
     public static void MapPasskeyEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/api/passkeys").DisableAntiforgery().RequireRateLimiting(RateLimits.SignIn);
+        // At an IP address the browser refuses every ceremony with words of its own: say it before one starts.
+        group.AddEndpointFilter((context, next) => PasskeyAddress.HasName(context.HttpContext.Request)
+            ? next(context)
+            : ValueTask.FromResult<object?>(Problem(PasskeyAddress.NeedsName)));
         group.MapPost("/register/options", RegisterOptionsAsync).RequireAuthorization();
         group.MapPost("/register", RegisterAsync).RequireAuthorization();
         group.MapPost("/signin/options", SignInOptionsAsync).AllowAnonymous();
@@ -206,7 +210,7 @@ public static class PasskeyEndpoints
         return Results.Json(new { redirect = SignInBranding.ContinueTo(http, LocalUrl.OrHome(body.ReturnUrl)) });
     }
 
-    /// <summary>The relying party is the address the browser sees (behind the proxy: its host), so a passkey belongs to the public name of MatIdentity.</summary>
+    /// <summary>The relying party is the address the browser sees (behind the proxy: its host), so a passkey belongs to the public name of MatIdentity (never an IP address: <see cref="PasskeyAddress"/>).</summary>
     private static async Task<Fido2> CreateFido2Async(HttpContext http)
     {
         var name = (await http.RequestServices.GetRequiredService<SystemConfigService>().GetAsync(http.RequestAborted)).InstanceName;

@@ -48,7 +48,11 @@ public class TwoFactorModel : PageModel
 
     public bool HasAuthenticator { get; private set; }
 
+    /// <summary>The person has a security key or a passkey, and it works at this address (<see cref="PasskeyAddress"/>).</summary>
     public bool HasPasskey { get; private set; }
+
+    /// <summary>The person has a security key or a passkey, but the page was opened at an IP address, where browsers refuse it.</summary>
+    public bool PasskeyNeedsName { get; private set; }
 
     /// <summary>Recovery codes are left (they come with the first second step of any kind).</summary>
     public bool HasRecoveryCodes { get; private set; }
@@ -159,7 +163,9 @@ public class TwoFactorModel : PageModel
         }
 
         HasAuthenticator = user.TotpEnabled;
-        HasPasskey = await _passkeys.AnyAsync(user.Id, HttpContext.RequestAborted);
+        var anyPasskey = await _passkeys.AnyAsync(user.Id, HttpContext.RequestAborted);
+        HasPasskey = anyPasskey && PasskeyAddress.HasName(Request);
+        PasskeyNeedsName = anyPasskey && !HasPasskey;
         HasRecoveryCodes = TwoFactorService.RecoveryCodesLeft(user) > 0;
         EmailCodeOffered = await _emailCodes.IsOfferedAsync(user, HttpContext.RequestAborted);
         EmailCodeOpen = EmailCodeOffered && await _emailCodes.IsOpenAsync(user.Id, HttpContext.RequestAborted);
