@@ -291,7 +291,7 @@ public sealed class MfaTests
     }
 
     /// <summary>The public key of <paramref name="key"/> as COSE (EC2, P-256, ES256), as an authenticator gives it.</summary>
-    private static byte[] CosePublicKey(ECDsa key)
+    internal static byte[] CosePublicKey(ECDsa key)
     {
         var parameters = key.ExportParameters(false);
         var writer = new CborWriter(CborConformanceMode.Ctap2Canonical);
@@ -310,12 +310,14 @@ public sealed class MfaTests
         return writer.Encode();
     }
 
-    /// <summary>What a security key answers to a challenge of the site at http://localhost: present, verified (a PIN) or not.</summary>
-    private static object Assertion(ECDsa key, byte[] credentialId, string challenge, bool userVerified)
+    /// <summary>What a security key answers to a challenge of the site at http://localhost: present, verified (a PIN) or not; <paramref name="topOrigin"/>: from a frame in that page; <paramref name="count"/>: its counter, 0 for one that does not count (a passkey of a phone).</summary>
+    internal static object Assertion(ECDsa key, byte[] credentialId, string challenge, bool userVerified, string origin = "http://localhost", string? topOrigin = null, byte count = 1)
     {
-        var clientData = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { type = "webauthn.get", challenge, origin = "http://localhost", crossOrigin = false }));
+        var clientData = Encoding.UTF8.GetBytes(topOrigin is null
+            ? JsonSerializer.Serialize(new { type = "webauthn.get", challenge, origin, crossOrigin = false })
+            : JsonSerializer.Serialize(new { type = "webauthn.get", challenge, origin, crossOrigin = true, topOrigin }));
         var flags = (byte)(0x01 | (userVerified ? 0x04 : 0));
-        var authenticatorData = SHA256.HashData(Encoding.UTF8.GetBytes("localhost")).Concat(new[] { flags }).Concat(new byte[] { 0, 0, 0, 1 }).ToArray();
+        var authenticatorData = SHA256.HashData(Encoding.UTF8.GetBytes("localhost")).Concat(new[] { flags }).Concat(new byte[] { 0, 0, 0, count }).ToArray();
         var signature = key.SignData(authenticatorData.Concat(SHA256.HashData(clientData)).ToArray(), HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
         return new
         {

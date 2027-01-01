@@ -7,6 +7,7 @@ using MatIdentity.Core.Auth;
 using MatIdentity.Core.Configuration;
 using MatIdentity.Core.Entities;
 using MatIdentity.Core.Users;
+using MatPlatform;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -94,6 +95,11 @@ public static class PasskeyEndpoints
             return Problem("The request was too old or not yours. Try again.");
         }
 
+        if (!PasskeyFrames.MadeAt(OwnOrigin(http), body.Response.Response.ClientDataJson))
+        {
+            return Problem(OtherAddress);
+        }
+
         try
         {
             var credential = await (await CreateFido2Async(http)).MakeNewCredentialAsync(new MakeNewCredentialParams
@@ -178,6 +184,12 @@ public static class PasskeyEndpoints
             return Problem("This is a security key: sign in with your password first, then use the key.");
         }
 
+        if (!PasskeyFrames.MadeAt(OwnOrigin(http), body.Response.Response.ClientDataJson))
+        {
+            await activity.WriteAsync(ActivityKind.SignInFailed, user, ipAddress: ip, detail: "Passkey refused", ct: http.RequestAborted);
+            return Problem(OtherAddress);
+        }
+
         try
         {
             var result = await (await CreateFido2Async(http)).MakeAssertionAsync(new MakeAssertionParams
@@ -210,18 +222,27 @@ public static class PasskeyEndpoints
         return Results.Json(new { redirect = SignInBranding.ContinueTo(http, LocalUrl.OrHome(body.ReturnUrl)) });
     }
 
-    /// <summary>The relying party is the address the browser sees (behind the proxy: its host), so a passkey belongs to the public name of MatIdentity (never an IP address: <see cref="PasskeyAddress"/>).</summary>
+    /// <summary>The relying party is the address the browser sees (behind the proxy: its host), so a passkey belongs to the public name of MatIdentity (never an IP address: <see cref="PasskeyAddress"/>).
+    /// In a window of an app that may frame MatIdentity (<c>MAT_FRAME_ANCESTORS</c>, MatOS) the browser says so (<c>crossOrigin</c>) and names the page around it
+    /// (<c>topOrigin</c>), which the library looks up in <c>Origins</c>: those origins are in there for that, and <see cref="PasskeyFrames.MadeAt"/> holds the
+    /// passkey itself to the own origin. Without the variable a passkey from a frame is refused.</summary>
     private static async Task<Fido2> CreateFido2Async(HttpContext http)
     {
         var name = (await http.RequestServices.GetRequiredService<SystemConfigService>().GetAsync(http.RequestAborted)).InstanceName;
+        var frames = MatFrameAncestors.From(http.RequestServices.GetRequiredService<IConfiguration>());
         return new Fido2(new Fido2Configuration
         {
             RPID = http.Request.Host.Host,
             RPName = name,
-            Origins = new HashSet<string> { $"{http.Request.Scheme}://{http.Request.Host}" },
+            Origins = new HashSet<string>(frames) { OwnOrigin(http) },
+            AllowCrossOriginRequests = frames.Count > 0,
             TimestampDriftTolerance = 300_000,
         });
     }
+
+    private const string OtherAddress = "The passkey was used at another address. Open the sign-in again and try once more.";
+
+    private static string OwnOrigin(HttpContext http) => $"{http.Request.Scheme}://{http.Request.Host}";
 
     private static string Remember(IMemoryCache cache, string kind, long userId, string json)
     {

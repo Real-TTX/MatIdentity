@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using System.Web;
 using MatIdentity.Core.Entities;
 using MatIdentity.Core.Users;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MatIdentity.Tests;
@@ -37,7 +38,7 @@ public static partial class OidcKit
         return doc.RootElement.TryGetProperty("clientSecret", out var secret) ? secret.GetString() : null;
     }
 
-    public static async Task<User> PersonAsync(IdentityFactory site, string username, string? email = null)
+    public static async Task<User> PersonAsync(WebApplicationFactory<Program> site, string username, string? email = null)
     {
         using var scope = site.Services.CreateScope();
         return await scope.ServiceProvider.GetRequiredService<UserService>().CreateAsync(username, username, email ?? username + "@example.test", Password, UserRole.User);

@@ -157,6 +157,9 @@ was right; five wrong codes and the person starts again. `SignInFlow.CompleteAsy
   and signs in without a user name and without a password; after a password it is the second step. The relying party is the host the browser sees, so a
   passkey belongs to the public address of MatIdentity: changing that address loses the passkeys. The options of a ceremony stay on the server (two minutes,
   used once). The browser side is `wwwroot/js/matidentity.js`.
+  **In the window of MatOS** (a frame of an origin in `MAT_FRAME_ANCESTORS`) they work too: MatOS gives the frame `publickey-credentials-get`/`-create`, the browser marks
+  the answer as `crossOrigin` with the page around it (`topOrigin`), and only those origins are accepted there; the passkey itself still has to be used at MatIdentity's
+  own origin (`PasskeyFrames`). Without the variable an answer from a frame is refused.
   Browsers bind passkeys and security keys to a **name** (a domain, `localhost`), never to an IP address (a MatOS without a domain opens MatIdentity at `127.0.0.1`).
   There (`PasskeyAddress`, and the same check in the script) no page offers one, the page Security says why in a sentence and keeps the authenticator app, keys made at a
   name can still be removed, the second step asks for a recovery code instead of the key, and `/api/passkeys/*` answers 400 with that sentence.
@@ -246,7 +249,7 @@ every other app in without a password: single sign-on stays.
   sign-in in its look, without one it hands over to the password tab of the account, as before.
 - **The account from a link of the app.** `/Account/Profile` and `/Account/Security` take a brand only when the link names it (`?brand=<clientId>`,
   `SignInBranding.AccountBrandAsync`), never from the cookie of a sign-in: MatOS links its person's sign-in password and second step there
-  (`/Account/Security?brand=<its client id>`, in a new tab: a passkey cannot be made in a frame without `allow="publickey-credentials-create"`). Then the layout is
+  (`/Account/Security?brand=<its client id>`, in a new tab: the person sees the address of the page). Then the layout is
   `_BrandedAccount`: the app's head (`_BrandHead`, shared with `_SignIn`), a bar with its name and *Back to <app>* (its `homeUrl`), the page on the calm gradient of its
   accent (no picture: the title stands on it) with the tabs of the account and without MatIdentity's menu; every tab, link, form and redirect keeps `brand`. With
   `hideIdentity` the page says the app asks for the code, and the authenticator app shows the app's name as the issuer. Without `brand` (or with the id of an app
